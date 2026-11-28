@@ -113,6 +113,8 @@ to append, and `--notify` to show the outcome with the track title and artist.
 
 ```bash
 ./bin/tidal-playlist discover Cooked --name 'Cooked — Third Helping' --count 20 --exclude-playlist 'Ghosts in the Rhythm'
+./bin/tidal-playlist discover Cooked --unfamiliar-artists --name 'Cooked — New Artists'
+./bin/tidal-playlist discover Cooked --familiar-artists --exclude-favorites --name 'Cooked — Familiar Artists'
 ./bin/tidal-playlist discover --artist "Angine de Poitrine" --name "Angine de Poitrine discoveries"
 ./bin/tidal-playlist discover --album 1653024 --name "Unknown Pleasures discoveries"
 ./bin/tidal-playlist discover --track "King Crimson - 21st Century Schizoid Man" --name "Schizoid discoveries" --count 10
@@ -163,6 +165,15 @@ Useful options:
 - `--country GB` and `--output PATH`: override catalog or plan location.
 - `--from-favorites`: use favorite tracks instead of a source playlist.
 - `--exclude-favorites`: omit your favorite tracks from recommendations.
+- `--unfamiliar-artists`: omit favorite recordings and any track with an
+  artist credit found on a seed or favorite track. For playlist seeds, this
+  checks the full source playlist, including tracks that were not sampled.
+  Earlier recommendations are still excluded unless you use `--allow-previous`.
+  This option requires access to your favorites via `collection.read`.
+- `--familiar-artists`: fill the plan with eligible tracks by artists you follow
+  or who are credited on your favorite tracks first. Other artists can fill
+  remaining slots. Pair with `--exclude-favorites` to skip recordings you have
+  already favorited. This option also requires `collection.read`.
 - `--bpm-min N`, `--bpm-max N`, `--key C`, `--scale MAJOR`: require audio features.
 - `--mood TAG`: match any supplied mood tag (repeat for alternatives).
 

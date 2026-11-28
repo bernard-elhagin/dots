@@ -9,8 +9,8 @@ use Time::HiRes qw(time);
 use Tidal::Client
     qw(api pages data_list load save digest legacy_digest state_dir escape query uuid progress http_status);
 use Tidal::Catalog
-    qw(normalize identities track_rows album_seeds artist_match artist_seeds favorite_tracks playlist_id playlist_tracks
-    search matches_features track_seed track_details);
+    qw(normalize identities track_rows album_seeds artist_match artist_seeds favorite_tracks favorite_artist_ids
+    playlist_id playlist_tracks search matches_features track_seed track_details);
 use Tidal::Covers         qw(cover_candidates);
 use Tidal::IgnoredArtists qw(ignored_track);
 
@@ -188,9 +188,8 @@ sub resolve($args) {
     };
 }
 
-sub similar_candidates( $args, $seeds, $seen, $credit_lookup, $artist_id = undef ) {
+sub similar_candidates( $args, $seeds, $seen, $credit_lookup, $artist_exclusions, $artist_id = undef ) {
     my $country = $args->{country};
-    my $ignored = $args->{ignored_artists} // {};
     my ( %pool, @unavailable );
     my @eligible;
     for my $seed (@$seeds) {
@@ -237,7 +236,7 @@ sub similar_candidates( $args, $seeds, $seen, $credit_lookup, $artist_id = undef
         for my $row (@rows) {
             ++$rank;
             next if !$row->{available} || grep { $seen->{$_} } identities($row);
-            next unless artist_credit_status( $row, $ignored, $country, $credit_lookup ) eq 'allowed';
+            next unless artist_credit_status( $row, $artist_exclusions, $country, $credit_lookup ) eq 'allowed';
             next unless @{ $row->{artists} } && matches_features( $row, $args );
             my $item = $pool{ $row->{id} } //=
                 { %$row, score => 0, seeds => [], seed_position => $index };
@@ -280,9 +279,32 @@ sub discover($args) {
         @seeds  = playlist_tracks( $source, $country );
     }
     die "Seed source is empty.\n" unless @seeds;
+
+    my $exclude_favorites = $args->{'exclude-favorites'} || $args->{'unfamiliar-artists'};
+    my $prefer_familiar = $args->{'familiar-artists'};
+    my @favorites;
+    if ( $exclude_favorites || $prefer_familiar ) {
+        @favorites = ( $source // '' ) eq 'favorites' ? @seeds : favorite_tracks();
+    }
+
+    my %preferred_artists;
+    if ($prefer_familiar) {
+        $preferred_artists{$_} = 1 for favorite_artist_ids();
+        $preferred_artists{$_} = 1 for map { @{ $_->{artist_ids} // [] } } @favorites;
+    }
+
+    my %artist_exclusions = %$ignored;
+    if ( $args->{'unfamiliar-artists'} ) {
+        for my $row ( @seeds, @favorites ) {
+            for my $artist ( @{ $row->{artists} // [] }, $row->{artist} ) {
+                my $name = normalize($artist);
+                $artist_exclusions{$name} = 1 if length $name;
+            }
+        }
+    }
+
     my @excluded = @seeds;
-    push @excluded, favorite_tracks()
-        if $args->{'exclude-favorites'} && ( $source // '' ) ne 'favorites';
+    push @excluded, @favorites if $exclude_favorites && ( $source // '' ) ne 'favorites';
     for my $playlist ( @{ $args->{'exclude-playlist'} } ) {
         push @excluded, playlist_tracks( playlist_id( $playlist, $country ), $country );
     }
@@ -298,20 +320,29 @@ sub discover($args) {
         $pool        = {};
         for my $row (@$rows) {
             next if !$row->{available} || grep { $seen{$_} } identities($row);
-            next unless artist_credit_status( $row, $ignored, $country, \%credit_lookup ) eq 'allowed';
+            next unless artist_credit_status( $row, \%artist_exclusions, $country, \%credit_lookup ) eq 'allowed';
             next unless @{ $row->{artists} } && matches_features( $row, $args );
             $pool->{ $row->{id} } =
                 { %$row, score => 0, seeds => [ $track->{id} ], seed_position => 0 };
         }
     } else {
         ( $pool, $unavailable ) = similar_candidates( $args, \@seeds, \%seen, \%credit_lookup,
+            \%artist_exclusions,
             $output_artist ? $output_artist->{id} : undef );
     }
     my $max_per_artist = $args->{'max-per-artist'} // ( $output_artist ? $args->{count} : 1 );
+    my %preference;
+    if (%preferred_artists) {
+        for my $row ( values %$pool ) {
+            $preference{ $row->{id} } = 1
+                if grep { $preferred_artists{$_} } @{ $row->{artist_ids} // [] };
+        }
+    }
     my ( @selected, %artist_counts );
     for my $row (
         sort {
-                   $b->{score}      <=> $a->{score}
+                   ( $preference{ $b->{id} } // 0 ) <=> ( $preference{ $a->{id} } // 0 )
+                || $b->{score}      <=> $a->{score}
                 || $b->{popularity} <=> $a->{popularity}
                 || $a->{id}         cmp $b->{id}
         } values %$pool
@@ -356,6 +387,10 @@ sub discover($args) {
         :                  'Discovery based on a seed playlist.';
     $description .= ' Excludes seed recordings.';
     $description .= ' Excludes previously recommended recordings.' unless $args->{'allow-previous'};
+    $description .= ' Excludes favorites and artists credited on seed or favorite tracks.'
+        if $args->{'unfamiliar-artists'};
+    $description .= ' Favors followed artists and artists credited on favorite tracks.'
+        if $prefer_familiar;
     my $plan = new_plan( $args, $args->{name}, \@entries, $description );
     $plan->{unavailable_seeds} = $unavailable;
     $plan->{musicbrainz_work}  = { map { $_ => $work->{$_} } qw(id title) } if $work;

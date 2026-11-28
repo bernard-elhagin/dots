@@ -9,7 +9,7 @@ use Tidal::Client
     qw(api pages data_list escape query state_dir load legacy_digest json http_status progress);
 
 our @EXPORT_OK =
-    qw(normalize identities track_rows album_seeds artist_match artist_seeds favorite_tracks playlist_id
+    qw(normalize identities track_rows album_seeds artist_match artist_seeds favorite_tracks favorite_artist_ids playlist_id
     playlist_tracks owned_playlists search effective_features matches_features catalog_features track_details track_seed);
 my $variants =
     qr/\b(live|remix(?:ed)?|mix|karaoke|tribute|instrumental|acoustic|edit|demo|radio|rerecord(?:ed|ing)?|re-record(?:ed|ing)?)\b/i;
@@ -140,6 +140,24 @@ sub favorite_tracks() {
     die $error if $error;
 
     return @rows;
+}
+
+sub favorite_artist_ids() {
+    my @ids;
+    eval {
+        pages(
+            '/userCollectionArtists/me/relationships/items',
+            sub ($doc) {
+                push @ids, map { "$_->{id}" } grep { $_->{type} eq 'artists' } data_list($doc);
+            }
+        );
+    };
+    my $error = $@;
+    die "Followed artists need collection.read. Enable it in your TIDAL developer app, then run login again.\n"
+        if http_status($error) == 403;
+    die $error if $error;
+
+    return @ids;
 }
 
 sub playlist_tracks( $id, $country ) {

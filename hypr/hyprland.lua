@@ -97,7 +97,7 @@ hl.env("HYPRCURSOR_SIZE", "24")
 hl.config({
     general = {
         gaps_in  = 2,
-        gaps_out = 2,
+        gaps_out = 1,
 
         border_size = 2,
 
@@ -442,30 +442,6 @@ hl.window_rule({
     match = { class = "^(com\\.mastermindzh\\.tidal-hifi)$" },
     workspace = "6",
 })
-
---hl.window_rule({
---    name  = "double-commander",
---    match = { class = "^(doublecmd)$" },
---    workspace = "4"
---})
---
---hl.window_rule({
---    name  = "Steam",
---    match = { class = "^(steam)$" },
---    workspace = "3"
---})
---
---hl.window_rule({
---    name  = "Thunderbird",
---    match = { class = "^(thunderbird)$" },
---    workspace = "2"
---})
---
---hl.window_rule({
---    name  = "Discord",
---    match = { class = "^(discord)$" },
---    workspace = "2"
---})
 
 -- HyprMod managed settings
 require("hyprland-gui")

@@ -453,6 +453,100 @@ subtest 'unavailable favorites do not consume successful seed slots' => sub {
     is_deeply( $result->{tracks}[0]{seeds}, ['playable'] );
 };
 
+subtest 'unfamiliar artists excludes favorites, known credits, and previous recommendations' => sub {
+    local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
+    save( state_dir() . '/records/old.json', { tracks => [ { id => 'previous' } ] } );
+
+    local *Tidal::Playlist::playlist_id = sub ( $name, $country ) { return $name };
+    local *Tidal::Playlist::playlist_tracks = sub ( $id, $country ) {
+        return track_rows( catalog_doc(
+            [ 'seed',    'Seed Act', 'Seed Track', 'seed-isrc' ],
+            [ 'unsampled', 'Café', 'Another Seed Track', 'other-seed-isrc' ]
+        ) );
+    };
+    local *Tidal::Playlist::favorite_tracks = sub {
+        return track_rows( catalog_doc( [ 'favorite', 'Favorite Act', 'Favorite Track', 'favorite-isrc' ] ) );
+    };
+    local *Tidal::Client::api = sub ( $method, $endpoint ) {
+        like( $endpoint, qr{\A/tracks/seed/relationships/similarTracks\?}, 'samples only the first seed' );
+        my $doc = catalog_doc(
+            [ 'known-seed-artist', 'Cafe', 'A Different Track', 'another-isrc' ],
+            [ 'favorite-edition', 'Reissue Credit', 'Favorite Track (Remastered)', 'favorite-isrc' ],
+            [ 'collaboration', 'Lead Act', 'Collaboration', 'collaboration-isrc' ],
+            [ 'previous', 'Earlier Act', 'Previous Recommendation', 'previous-isrc' ],
+            [ 'fresh', 'Unfamiliar Act', 'Fresh Track', 'fresh-isrc' ]
+        );
+        my ($collab) = grep { $_->{id} eq 'collaboration' } @{ $doc->{included} };
+        push @{ $collab->{relationships}{artists}{data} }, { type => 'artists', id => 'Favorite Act' };
+        return $doc;
+    };
+    local *Tidal::Playlist::track_details = sub ( $id, $country ) {
+        is( $id, 'collaboration', 'checks incomplete collaborator credits' );
+        return {
+            artist => 'Lead Act', artists => [ 'Lead Act', 'Favorite Act' ],
+            artist_ids => [ 'Lead Act', 'Favorite Act' ], artist_credits_complete => 1
+        };
+    };
+
+    my $args = {
+        source => 'Cooked', country => 'GB', name => 'New Artists',
+        count => 1, 'seed-limit' => 1, pages => 1, mood => [], 'exclude-playlist' => [],
+        'unfamiliar-artists' => 1, output => "$ENV{XDG_STATE_HOME}/unfamiliar.json"
+    };
+    is_deeply( [ map { $_->{id} } @{ discover($args)->{tracks} } ], ['fresh'] );
+    like( load($args->{output})->{description}, qr/Excludes favorites and artists/ );
+    my $repeat = discover({
+        %$args, count => 2, 'allow-previous' => 1, output => "$ENV{XDG_STATE_HOME}/repeat.json"
+    });
+    is_deeply( [ map { $_->{id} } @{ $repeat->{tracks} } ], [qw(previous fresh)],
+        '--allow-previous only relaxes recommendation history' );
+};
+
+subtest 'familiar artists prioritizes follows and favorite artists with a fallback' => sub {
+    local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
+    local *Tidal::Playlist::playlist_id = sub ( $name, $country ) { return $name };
+    local *Tidal::Playlist::playlist_tracks = sub ( $id, $country ) {
+        return track_rows( catalog_doc( [ 'seed', 'Seed Act', 'Seed Track', 'seed-isrc' ] ) );
+    };
+    local *Tidal::Playlist::favorite_tracks = sub {
+        return track_rows( catalog_doc( [ 'favorite', 'Favorite Act', 'Favorite Track', 'favorite-isrc' ] ) );
+    };
+    local *Tidal::Client::api = sub ( $method, $endpoint ) {
+        my $collection = '/userCollectionArtists/me/relationships/items';
+        if ($endpoint eq $collection) {
+            return {
+                data => [ { type => 'artists', id => 'Followed Act' } ],
+                links => { next => "$collection?page%5Bcursor%5D=2" }
+            };
+        }
+        if ($endpoint eq "$collection?page%5Bcursor%5D=2") {
+            return { data => [ { type => 'artists', id => 'Another Follow' } ] };
+        }
+        like( $endpoint, qr{\A/tracks/seed/relationships/similarTracks\?} );
+        return catalog_doc(
+            [ 'fallback', 'Other Act',     'Fallback',       'fallback-isrc' ],
+            [ 'favorite', 'Favorite Act',  'Favorite Track', 'favorite-isrc' ],
+            [ 'followed', 'Followed Act',  'Followed Track', 'followed-isrc' ],
+            [ 'new-song', 'Favorite Act',  'New Track',      'new-song-isrc' ],
+            [ 'page-two', 'Another Follow', 'Another Track', 'page-two-isrc' ]
+        );
+    };
+
+    my $args = {
+        source => 'Cooked', country => 'GB', name => 'Familiar Artists',
+        count => 3, 'seed-limit' => 1, pages => 1, mood => [], 'exclude-playlist' => [],
+        'familiar-artists' => 1, output => "$ENV{XDG_STATE_HOME}/familiar.json"
+    };
+    is_deeply( [ map { $_->{id} } @{ discover($args)->{tracks} } ],
+        [qw(favorite followed page-two)], 'preference beats the top-scoring nonpreferred artist' );
+    my $new_tracks = discover({
+        %$args, count => 4, 'allow-previous' => 1, 'exclude-favorites' => 1,
+        output => "$ENV{XDG_STATE_HOME}/familiar-new-tracks.json"
+    });
+    is_deeply( [ map { $_->{id} } @{ $new_tracks->{tracks} } ],
+        [qw(fallback followed new-song page-two)], 'favorites can be excluded and other artists fill empty slots' );
+};
+
 subtest 'track discovery uses exactly one seed and excludes its recording' => sub {
     local *Tidal::Catalog::api = sub ( $method, $endpoint ) {
         is( $method, 'GET' );

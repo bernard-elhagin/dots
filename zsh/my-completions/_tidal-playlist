@@ -74,6 +74,8 @@ case $subcommand in
             '--covers=[Discover covers of a track]:track ID, URL or artist - title:'
             '--from-favorites[Use favorite tracks as the seed]'
             '--exclude-favorites[Omit favorite tracks]'
+            '--unfamiliar-artists[Omit favorites and artists credited on seed or favorite tracks]'
+            '--familiar-artists[Prefer followed artists and artists credited on favorite tracks]'
             '--bpm-min=[Set minimum tempo]:BPM:' '--bpm-max=[Set maximum tempo]:BPM:'
             '--key=[Filter by musical key]:key:(C CSharp D Eb E F FSharp G Ab A Bb B)'
             '--scale=[Filter by musical scale]:scale:(MAJOR MINOR AEOLIAN BLUES DORIAN LOCRIAN LYDIAN MIXOLYDIAN PENTATONIC_MAJOR PENTATONIC_MINOR HARMONIC_MINOR MELODIC_MINOR)'

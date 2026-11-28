@@ -39,7 +39,8 @@ my %commands = (
         'from-favorites',                  'artist=s',
         'album=s@',
         'track=s@',                        'covers=s@',
-        'exclude-favorites',               'bpm-min=f',
+        'exclude-favorites',               'unfamiliar-artists', 'familiar-artists',
+        'bpm-min=f',
         'bpm-max=f',                       'key=s',
         'scale=s',                         'mood=s@',
         'name=s',                          'count=i',
@@ -82,6 +83,8 @@ sub usage( $command = undef ) {
         say
             'Combine --track TRACK with --artist ARTIST to return only recommendations credited to that artist.';
         say '--covers finds covers of the seed composition, up to --count tracks.';
+        say '--unfamiliar-artists skips favorites and artists credited on seed or favorite tracks.';
+        say '--familiar-artists favors followed artists and artists credited on favorite tracks.';
     }
 
     say 'Repeat --ignore ARTIST to save multiple artists.' if grep { $_ eq 'ignore=s@' } @options;
