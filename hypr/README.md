@@ -22,6 +22,13 @@ gaps. The installer links the entire Quickshell directory, including the bar's
 status and power-menu helpers. Hyprland starts this configuration with
 `qs -n -c retro`.
 
+Switch the desktop to an evergreen and cranberry Christmas theme with
+`~/bin/desktop-theme christmas`. It applies a snowy wallpaper to both screens
+and recolors the taskbar, its popups, MAELLE, and desktop notifications. Use
+`~/bin/desktop-theme default` to restore the normal colors and wallpapers from
+`hyprpaper.conf`. The selection persists across logins and can be checked with
+`~/bin/desktop-theme status`.
+
 At Hyprland login, `openrgb-keyboard-startup` applies the keyboard settings from
 the managed `cyan` profile Monday–Thursday, or `friday`
 Friday–Sunday, using local time. It reads user profiles from
@@ -92,3 +99,14 @@ The installer links that directory at `~/.config/hypr/wallpapers`, which
 
 After installation, run `hyprctl reload` in the desktop session. Quickshell
 normally watches its configuration; start it with `qs -n -c retro` if needed.
+
+## Shortcuts and application launchers
+
+Run `~/bin/hypr-shortcuts` for the live bindings. Add search words such as
+`tidal`, `super shift`, or `steam` to filter the list. The descriptions come
+from the Lua configuration.
+
+The desktop installer links user launchers for Double Commander and Haruna.
+Double Commander opens through `~/bin/doublecmd-xcb` for XWayland support.
+Haruna's desktop entry clears the Qt platform override so opening a video
+through the desktop file association lets Qt select its platform.

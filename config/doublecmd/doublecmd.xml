@@ -158,12 +158,12 @@
   </Toolbars>
   <MainWindow>
     <Position Save="True">
-      <Left>0</Left>
-      <Top>30</Top>
-      <Width>2560</Width>
-      <Height>1418</Height>
+      <Left>1284</Left>
+      <Top>50</Top>
+      <Width>2556</Width>
+      <Height>1366</Height>
       <PixelsPerInch>96</PixelsPerInch>
-      <Maximized>True</Maximized>
+      <Maximized>False</Maximized>
       <Splitter>50</Splitter>
     </Position>
   </MainWindow>
@@ -1015,7 +1015,13 @@
         <Path>%commander_path%/plugins/wfx/ftp/ftp.wfx</Path>
       </WfxPlugin>
     </WfxPlugins>
-    <WlxPlugins/>
+    <WlxPlugins>
+      <WlxPlugin Enabled="True">
+        <Name>wlxmplayer</Name>
+        <Path>/usr/lib/doublecmd/plugins/wlx/wlxmplayer/wlxmplayer.wlx</Path>
+        <DetectString>(EXT="AVI")|(EXT="MKV")|(EXT="FLV")|(EXT="MPG")|(EXT="MPEG")|(EXT="MP4")|(EXT="VOB")|(EXT="MP3")</DetectString>
+      </WlxPlugin>
+    </WlxPlugins>
     <TweakPluginWidth0>0</TweakPluginWidth0>
     <TweakPluginHeight0>0</TweakPluginHeight0>
     <TweakPluginWidth1>0</TweakPluginWidth1>
@@ -1024,8 +1030,8 @@
     <TweakPluginHeight2>0</TweakPluginHeight2>
     <TweakPluginWidth3>0</TweakPluginWidth3>
     <TweakPluginHeight3>0</TweakPluginHeight3>
-    <TweakPluginWidth4>0</TweakPluginWidth4>
-    <TweakPluginHeight4>0</TweakPluginHeight4>
+    <TweakPluginWidth4>408</TweakPluginWidth4>
+    <TweakPluginHeight4>231</TweakPluginHeight4>
     <AutoTweak>False</AutoTweak>
     <WCXConfigViewMode>0</WCXConfigViewMode>
     <PluginFilenameStyle>0</PluginFilenameStyle>

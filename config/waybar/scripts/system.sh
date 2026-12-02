@@ -46,6 +46,23 @@ SHELL_FG="#7c86ff"
 PKG_FG="#4DA88B"
 DISK_FG="#ff9e64"
 
+theme_options=()
+selection="${XDG_STATE_HOME:-$HOME/.local/state}/desktop-theme/current"
+if [[ -r "$selection" && "$(< "$selection")" == christmas ]]; then
+  theme_options=(-theme-str '* { panel: rgba(16, 31, 26, 0.97); text: #f3e9d7; accent: #e0b376; }
+    element selected { background-color: #623136; }')
+  FG_MAIN="#F3E9D7"
+  FG_MUTED="#B3C5B7"
+  HOST_RED="#E6AEAA"
+  KERNEL_YELLOW="#F1D58F"
+  UPTIME_FG="#A9DDB8"
+  CPU_FG="#B5D9C1"
+  NET_FG="#ABD9B6"
+  SHELL_FG="#F1BE80"
+  PKG_FG="#86B894"
+  DISK_FG="#D88982"
+fi
+
 info=$(
 cat <<EOF
 <span foreground="$HOST_RED">󰌢</span>  <span foreground="$FG_MAIN"><b>Host:</b></span>     <span foreground="$FG_MUTED">$host</span>
@@ -68,6 +85,7 @@ choice="$(
   "<span size='13000'>⏻</span>" \
   | rofi -dmenu -pid "$PID_FILE" \
       -theme "$THEME" \
+      "${theme_options[@]}" \
       -mesg "$info" \
       -markup-rows \
       -hover-select \

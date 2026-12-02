@@ -230,6 +230,9 @@ install_desktop() {
     link_repo_path bin/pomodoro .local/bin/pomodoro
     link_repo_path bin/openrgb-keyboard-startup .local/bin/openrgb-keyboard-startup
     link_repo_path bin/desktop-session-startup .local/bin/desktop-session-startup
+    for name in doublecmd.desktop org.kde.haruna.desktop; do
+        link_repo_path "config/applications/$name" ".local/share/applications/$name"
+    done
     link_repo_path config/openrgb/profiles .config/openrgb/profiles
     copy_repo_config config/haruna/haruna.conf .config/haruna/haruna.conf
     copy_repo_config config/haruna/shortcuts.conf .config/haruna/shortcuts.conf

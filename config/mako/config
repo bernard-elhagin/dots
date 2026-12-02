@@ -98,6 +98,12 @@ invisible=0
 # category, desktop-entry, actionable, expiring, mode, grouped, group-index,
 # hidden, output, anchor. See man 5 mako for matching rules and restrictions.
 
+[mode=christmas]
+background-color=#101F1A
+text-color=#F3E9D7
+border-color=#E0B376
+progress-color=over #5586B894
+
 # Keep urgent notifications visible until dismissed.
 [urgency=critical]
 # border-color=#4C7899FF

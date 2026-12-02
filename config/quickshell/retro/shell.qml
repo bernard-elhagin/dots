@@ -26,6 +26,8 @@ ShellRoot {
     property var pomodoro: ({ running: false, text: "POMO" })
     property string pomodoroCommand: homeDirectory + "/.local/bin/pomodoro"
 
+    DesktopTheme { id: desktopTheme }
+
     function isoWeek(date) {
         const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
         day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7))
@@ -148,11 +150,11 @@ ShellRoot {
                 anchors.margins: 2
                 radius: 9
                 gradient: Gradient {
-                    GradientStop { position: 0; color: "#1C2639" }
-                    GradientStop { position: 1; color: "#111827" }
+                    GradientStop { position: 0; color: desktopTheme.colorFor("#1C2639") }
+                    GradientStop { position: 1; color: desktopTheme.colorFor("#111827") }
                 }
                 border.width: 1
-                border.color: "#3D4C68"
+                border.color: desktopTheme.colorFor("#3D4C68")
 
                 // Thin luminous rails, with a quieter lower edge.
                 Rectangle {
@@ -160,7 +162,7 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: parent.width - 24
                     height: 1
-                    color: "#30405E"
+                    color: desktopTheme.colorFor("#30405E")
                 }
 
                 Rectangle {
@@ -171,10 +173,10 @@ ShellRoot {
                     opacity: 0.8
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: "#30405E" }
-                        GradientStop { position: 0.35; color: "#A5B4FC" }
-                        GradientStop { position: 0.65; color: "#E7D39B" }
-                        GradientStop { position: 1; color: "#CFBF91" }
+                        GradientStop { position: 0; color: desktopTheme.colorFor("#30405E") }
+                        GradientStop { position: 0.35; color: desktopTheme.colorFor("#A5B4FC") }
+                        GradientStop { position: 0.65; color: desktopTheme.colorFor("#E7D39B") }
+                        GradientStop { position: 1; color: desktopTheme.colorFor("#CFBF91") }
                     }
                 }
 
@@ -191,15 +193,15 @@ ShellRoot {
                         implicitWidth: osLabel.implicitWidth + 20
                         radius: 5
                         border.width: 1
-                        border.color: osArea.containsMouse ? "#A5B4FC" : "#3D4C68"
-                        color: osArea.containsMouse ? "#2C3B59" : "#182337"
+                        border.color: osArea.containsMouse ? desktopTheme.colorFor("#A5B4FC") : desktopTheme.colorFor("#3D4C68")
+                        color: osArea.containsMouse ? desktopTheme.colorFor("#2C3B59") : desktopTheme.colorFor("#182337")
                         Behavior on color { ColorAnimation { duration: 140 } }
 
                         Text {
                             id: osLabel
                             anchors.centerIn: parent
                             text: "◈ MAELLE"
-                            color: osArea.containsMouse ? "#F2F4FF" : "#A5B4FC"
+                            color: osArea.containsMouse ? desktopTheme.colorFor("#F2F4FF") : desktopTheme.colorFor("#A5B4FC")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 14
                             font.letterSpacing: 1.5
@@ -219,7 +221,7 @@ ShellRoot {
                         Layout.fillHeight: true
                         Layout.topMargin: 9
                         Layout.bottomMargin: 9
-                        color: "#53678C"
+                        color: desktopTheme.colorFor("#53678C")
                     }
 
                     RowLayout {
@@ -230,7 +232,7 @@ ShellRoot {
 
                             delegate: Rectangle {
                                 required property int modelData
-                                readonly property color accent: ["#A5B4FC", "#A4BBD8", "#E7D39B", "#CFBF91", "#D8C7A6", "#E7D39B", "#A6CECA", "#A7C0DB", "#B8B8DE"][modelData]
+                                readonly property color accent: [desktopTheme.colorFor("#A5B4FC"), desktopTheme.colorFor("#A4BBD8"), desktopTheme.colorFor("#E7D39B"), desktopTheme.colorFor("#CFBF91"), desktopTheme.colorFor("#D8C7A6"), desktopTheme.colorFor("#E7D39B"), desktopTheme.colorFor("#A6CECA"), desktopTheme.colorFor("#A7C0DB"), desktopTheme.colorFor("#B8B8DE")][modelData]
                                 readonly property string expeditionName: ["Maelle", "Gustave", "Lune", "Sciel", "Verso", "Monoco", "Esquie", "Noco", "Gestral"][modelData]
                                 readonly property string workspaceLabel: ["WWW", "Email", "Games", "Files", "Codex", "Music", "Video", "Lab", "Study"][modelData]
                                     ?? ""
@@ -258,15 +260,15 @@ ShellRoot {
                                     Rectangle {
                                         anchors.fill: parent
                                         radius: 6
-                                        color: "#111827"
+                                        color: desktopTheme.colorFor("#111827")
                                         border.width: 1
-                                        border.color: "#3D4C68"
+                                        border.color: desktopTheme.colorFor("#3D4C68")
                                         Text {
                                             id: workspaceTooltipLabel
                                             anchors.centerIn: parent
                                             text: "Expedition " + String(workspaceButton.modelData + 1).padStart(2, "0")
                                                 + " · " + workspaceButton.expeditionName
-                                            color: "#E8EDF7"
+                                            color: desktopTheme.colorFor("#E8EDF7")
                                             font.family: "JetBrains Mono"
                                             font.pixelSize: 12
                                         }
@@ -279,7 +281,7 @@ ShellRoot {
                                 width: Math.max(30, workspaceButtonLabel.implicitWidth + 20)
                                 height: 28
                                 radius: 5
-                                color: selected ? Qt.rgba(accent.r, accent.g, accent.b, 0.20) : workspaceArea.containsMouse ? Qt.rgba(accent.r, accent.g, accent.b, 0.10) : "#151F31"
+                                color: selected ? Qt.rgba(accent.r, accent.g, accent.b, 0.20) : workspaceArea.containsMouse ? Qt.rgba(accent.r, accent.g, accent.b, 0.10) : desktopTheme.colorFor("#151F31")
                                 border.width: 1
                                 border.color: selected || workspaceArea.containsMouse ? accent : Qt.rgba(accent.r, accent.g, accent.b, 0.32)
                                 Behavior on color { ColorAnimation { duration: 140 } }
@@ -301,7 +303,7 @@ ShellRoot {
                                     anchors.centerIn: parent
                                     text: String(modelData + 1) + (workspaceButton.workspaceLabel
                                         ? " " + workspaceButton.workspaceIcon + " " + workspaceButton.workspaceLabel : "")
-                                    color: parent.selected ? "#F5F7FF" : parent.accent
+                                    color: parent.selected ? desktopTheme.colorFor("#F5F7FF") : parent.accent
                                     font.family: "JetBrains Mono"
                                     font.pixelSize: 13
                                     font.bold: parent.selected
@@ -332,7 +334,7 @@ ShellRoot {
                         Layout.fillHeight: true
                         Layout.topMargin: 9
                         Layout.bottomMargin: 9
-                        color: "#53678C"
+                        color: desktopTheme.colorFor("#53678C")
                     }
 
                     Text {
@@ -340,7 +342,7 @@ ShellRoot {
                         Layout.minimumWidth: 40
                         elide: Text.ElideMiddle
                         text: "› " + (Hyprland.activeToplevel?.title || "SYSTEM READY")
-                        color: "#A5B2C9"
+                        color: desktopTheme.colorFor("#A5B2C9")
                         font.family: "JetBrains Mono"
                         font.pixelSize: 14
                     }
@@ -355,7 +357,7 @@ ShellRoot {
                                 required property var modelData
                                 visible: modelData.isPlaying && modelData.trackTitle !== ""
                                 text: "♫ " + modelData.trackTitle
-                                color: "#B8B8DE"
+                                color: desktopTheme.colorFor("#B8B8DE")
                                 font.family: "JetBrains Mono"
                                 font.pixelSize: 15
                                 elide: Text.ElideRight
@@ -412,7 +414,7 @@ ShellRoot {
                                         source: trayIconSource
                                         visible: !trayIcon.isNetwork
                                         colorization: 0.0
-                                        colorizationColor: "#A5B4FC"
+                                        colorizationColor: desktopTheme.colorFor("#A5B4FC")
                                     }
 
                                     Text {
@@ -420,7 +422,7 @@ ShellRoot {
                                         visible: trayIcon.isNetwork
                                         text: shell.stats.network === "ETH" ? "󰈀"
                                             : shell.stats.network && shell.stats.network !== "OFF" ? "󰤨" : "󰤭"
-                                        color: shell.stats.network && shell.stats.network !== "OFF" ? "#A5B4FC" : "#A5B2C9"
+                                        color: shell.stats.network && shell.stats.network !== "OFF" ? desktopTheme.colorFor("#A5B4FC") : desktopTheme.colorFor("#A5B2C9")
                                         font.family: "JetBrains Mono"
                                         font.pixelSize: 18
                                     }
@@ -469,7 +471,7 @@ ShellRoot {
                             }
                             visible: shell.updateLabel !== ""
                             text: shell.updateLabel
-                            color: "#CDD6FF"
+                            color: desktopTheme.colorFor("#CDD6FF")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 16
                             MouseArea {
@@ -488,7 +490,7 @@ ShellRoot {
                         }
                         Text {
                             text: idleInhibitor.enabled ? "󰅶" : "󰾪"
-                            color: idleInhibitor.enabled ? "#E7D39B" : "#A5B2C9"
+                            color: idleInhibitor.enabled ? desktopTheme.colorFor("#E7D39B") : desktopTheme.colorFor("#A5B2C9")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 18
                             MouseArea { anchors.fill: parent; onClicked: idleInhibitor.enabled = !idleInhibitor.enabled }
@@ -497,7 +499,7 @@ ShellRoot {
                         Text {
                             readonly property var sink: Pipewire.defaultAudioSink
                             text: !sink || !sink.ready || !sink.audio ? "󰖁" : sink.audio.muted ? "󰖁" : "󰕾 " + Math.round(sink.audio.volume * 100)
-                            color: "#E7D39B"
+                            color: desktopTheme.colorFor("#E7D39B")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 15
                             MouseArea {
@@ -515,7 +517,7 @@ ShellRoot {
 
                         Text {
                             text: shell.stats.bluetooth === "on" ? "󰂱" : "󰂲"
-                            color: shell.stats.bluetooth === "on" ? "#A4BBD8" : "#71809A"
+                            color: shell.stats.bluetooth === "on" ? desktopTheme.colorFor("#A4BBD8") : desktopTheme.colorFor("#71809A")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 18
                             MouseArea { anchors.fill: parent; onClicked: Quickshell.execDetached(["blueman-manager"]) }
@@ -524,7 +526,7 @@ ShellRoot {
                         Text {
                             visible: shell.stats.vpn === "on"
                             text: ""
-                            color: "#E7D39B"
+                            color: desktopTheme.colorFor("#E7D39B")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 17
                             MouseArea { anchors.fill: parent; onClicked: Quickshell.execDetached(["bash", shell.homeDirectory + "/.config/waybar/scripts/vpnmenu.sh"]) }
@@ -532,33 +534,33 @@ ShellRoot {
 
                         Text {
                             text: "󰘚 " + (shell.stats.memory || "--") + "%"
-                            color: "#E7D39B"
+                            color: desktopTheme.colorFor("#E7D39B")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 14
                         }
                         Text {
                             text: "󰍛 " + shell.cpuUsage + "%"
-                            color: "#A4BBD8"
+                            color: desktopTheme.colorFor("#A4BBD8")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 14
                         }
                         Text {
                             text: " " + (shell.stats.temperature || "--")
-                            color: "#D8C7A6"
+                            color: desktopTheme.colorFor("#D8C7A6")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 14
                         }
                         Text {
                             visible: shell.stats.brightness !== ""
                             text: "󰖙 " + (shell.stats.brightness || "")
-                            color: "#E7D39B"
+                            color: desktopTheme.colorFor("#E7D39B")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 14
                         }
                         Text {
                             visible: UPower.displayDevice.ready && UPower.displayDevice.isLaptopBattery
                             text: "󰁹 " + Math.round(UPower.displayDevice.percentage) + "%"
-                            color: "#A6CECA"
+                            color: desktopTheme.colorFor("#A6CECA")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 14
                         }
@@ -575,10 +577,10 @@ ShellRoot {
                         implicitWidth: pomodoroLabel.implicitWidth + 18
                         height: 28
                         radius: 5
-                        color: pomodoroArea.containsMouse ? "#293655" : "#1C2639"
+                        color: pomodoroArea.containsMouse ? desktopTheme.colorFor("#293655") : desktopTheme.colorFor("#1C2639")
                         Behavior on color { ColorAnimation { duration: 140 } }
                         border.width: 1
-                        border.color: shell.pomodoro.running ? "#A5B4FC" : "#53678C"
+                        border.color: shell.pomodoro.running ? desktopTheme.colorFor("#A5B4FC") : desktopTheme.colorFor("#53678C")
 
                         Rectangle {
                             anchors.left: parent.left
@@ -587,14 +589,14 @@ ShellRoot {
                             anchors.margins: 4
                             height: 2
                             radius: 1
-                            color: "#34415A"
+                            color: desktopTheme.colorFor("#34415A")
                             visible: shell.pomodoro.running && Number(shell.pomodoro.duration) > 0
                             Rectangle {
                                 width: parent.width * Math.max(0, Math.min(1,
                                     1 - Number(shell.pomodoro.remaining) / Number(shell.pomodoro.duration)))
                                 height: parent.height
                                 radius: 1
-                                color: shell.pomodoro.phase === "work" ? "#E7D39B" : "#A6CECA"
+                                color: shell.pomodoro.phase === "work" ? desktopTheme.colorFor("#E7D39B") : desktopTheme.colorFor("#A6CECA")
                                 Behavior on width { NumberAnimation { duration: 300 } }
                             }
                         }
@@ -606,9 +608,9 @@ ShellRoot {
                                 : (shell.pomodoro.paused ? "Ⅱ " : "◷ ")
                                   + (shell.pomodoro.phase === "work" ? "CHARGE " : "REST ")
                                   + shell.pomodoro.text
-                            color: !shell.pomodoro.running ? "#879BCB"
-                                : shell.pomodoro.paused ? "#CDD6FF"
-                                : shell.pomodoro.phase === "work" ? "#EF8F9C" : "#ACD2B5"
+                            color: !shell.pomodoro.running ? desktopTheme.colorFor("#879BCB")
+                                : shell.pomodoro.paused ? desktopTheme.colorFor("#CDD6FF")
+                                : shell.pomodoro.phase === "work" ? desktopTheme.colorFor("#EF8F9C") : desktopTheme.colorFor("#ACD2B5")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 14
                             font.bold: true
@@ -633,7 +635,7 @@ ShellRoot {
                         id: dateLabel
                         property bool copied: false
                         text: Qt.formatDateTime(clock.now, "ddd dd MMM | HH:mm:ss")
-                        color: "#E7D39B"
+                        color: desktopTheme.colorFor("#E7D39B")
                         font.family: "JetBrains Mono"
                         font.pixelSize: 15
                         property bool hoverReady: false
@@ -677,7 +679,7 @@ ShellRoot {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     text: "Captain's Log - Stardate: " + Math.floor(clock.now.getTime() / 1000)
-                    color: "#B8B8DE"
+                    color: desktopTheme.colorFor("#B8B8DE")
                     font.family: "JetBrains Mono"
                     font.pixelSize: 13
                 }
@@ -685,6 +687,7 @@ ShellRoot {
 
             TrayMenu {
                 id: networkTrayMenu
+                themeColor: value => desktopTheme.colorFor(value)
                 visible: false
                 anchor.edges: Edges.Bottom | Edges.Right
                 anchor.gravity: Edges.Bottom | Edges.Left
@@ -704,10 +707,10 @@ ShellRoot {
                 anchor.margins.top: 8
                 Rectangle {
                     anchors.fill: parent
-                    color: "#111827"
+                    color: desktopTheme.colorFor("#111827")
                     radius: 10
                     border.width: 1
-                    border.color: "#3D4C68"
+                    border.color: desktopTheme.colorFor("#3D4C68")
                     Column {
                         id: updatesTooltipContent
                         anchors.left: parent.left
@@ -717,7 +720,7 @@ ShellRoot {
                         spacing: 8
                         Text {
                             text: "AVAILABLE UPDATES"
-                            color: "#A5B4FC"
+                            color: desktopTheme.colorFor("#A5B4FC")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 15
                             font.bold: true
@@ -726,20 +729,20 @@ ShellRoot {
                             text: "Pacman: " + Number(shell.updates.repo || 0)
                                 + "\nAUR: " + Number(shell.updates.aur || 0)
                                 + "\nFlatpak: " + Number(shell.updates.flatpak || 0)
-                            color: "#E8EDF7"
+                            color: desktopTheme.colorFor("#E8EDF7")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 13
                         }
                         Text {
                             text: "Total: " + (Number(shell.updates.repo || 0)
                                 + Number(shell.updates.aur || 0) + Number(shell.updates.flatpak || 0))
-                            color: "#A6CECA"
+                            color: desktopTheme.colorFor("#A6CECA")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 12
                         }
                         Text {
                             text: "Click to run cachy-update"
-                            color: "#A5B2C9"
+                            color: desktopTheme.colorFor("#A5B2C9")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 11
                         }
@@ -760,10 +763,10 @@ ShellRoot {
                 anchor.margins.top: 8
                 Rectangle {
                     anchors.fill: parent
-                    color: "#111827"
+                    color: desktopTheme.colorFor("#111827")
                     radius: 10
                     border.width: 1
-                    border.color: "#3D4C68"
+                    border.color: desktopTheme.colorFor("#3D4C68")
                     Column {
                         id: pomodoroTooltipContent
                         anchors.left: parent.left
@@ -773,7 +776,7 @@ ShellRoot {
                         spacing: 8
                         Text {
                             text: "GRADIENT CHARGE"
-                            color: "#A5B4FC"
+                            color: desktopTheme.colorFor("#A5B4FC")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 15
                             font.bold: true
@@ -785,7 +788,7 @@ ShellRoot {
                                 : (shell.pomodoro.phase === "work" ? "Focus" : "Rest")
                                   + (shell.pomodoro.paused ? " · Paused" : " · In progress")
                                   + " · " + shell.pomodoro.text
-                            color: "#E8EDF7"
+                            color: desktopTheme.colorFor("#E8EDF7")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 13
                         }
@@ -793,7 +796,7 @@ ShellRoot {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             text: "Expeditions completed today: " + Number(shell.pomodoro.completedToday || 0)
-                            color: "#A6CECA"
+                            color: desktopTheme.colorFor("#A6CECA")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 12
                         }
@@ -803,7 +806,7 @@ ShellRoot {
                             text: shell.pomodoro.running
                                 ? "Click to pause/resume\nKeep its terminal open"
                                 : "Click to start Pomodoro"
-                            color: "#A5B2C9"
+                            color: desktopTheme.colorFor("#A5B2C9")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 11
                         }
@@ -824,10 +827,10 @@ ShellRoot {
                 anchor.margins.top: 8
                 Rectangle {
                     anchors.fill: parent
-                    color: "#111827"
+                    color: desktopTheme.colorFor("#111827")
                     radius: 10
                     border.width: 1
-                    border.color: "#3D4C68"
+                    border.color: desktopTheme.colorFor("#3D4C68")
                     Column {
                         id: clockTooltipContent
                         anchors.left: parent.left
@@ -837,7 +840,7 @@ ShellRoot {
                         spacing: 8
                         Text {
                             text: "LUMIÈRE ALMANAC"
-                            color: "#A5B4FC"
+                            color: desktopTheme.colorFor("#A5B4FC")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 15
                             font.bold: true
@@ -847,7 +850,7 @@ ShellRoot {
                             wrapMode: Text.WordWrap
                             text: dateLabel.copied ? "Date and time copied"
                                 : Qt.formatDateTime(clock.now, "dddd, d MMMM yyyy")
-                            color: dateLabel.copied ? "#A6CECA" : "#E8EDF7"
+                            color: dateLabel.copied ? desktopTheme.colorFor("#A6CECA") : desktopTheme.colorFor("#E8EDF7")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 13
                         }
@@ -856,7 +859,7 @@ ShellRoot {
                             wrapMode: Text.WordWrap
                             text: "ISO week " + shell.isoWeek(clock.now)
                                 + " · " + Qt.formatDateTime(clock.now, "tttt (t)")
-                            color: "#D8D6EE"
+                            color: desktopTheme.colorFor("#D8D6EE")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 12
                         }
@@ -864,7 +867,7 @@ ShellRoot {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             text: "Expeditions completed today: " + Number(shell.pomodoro.completedToday || 0)
-                            color: "#A6CECA"
+                            color: desktopTheme.colorFor("#A6CECA")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 12
                         }
@@ -872,7 +875,7 @@ ShellRoot {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             text: "Click to open calendar\nRight-click to copy date and time"
-                            color: "#A5B2C9"
+                            color: desktopTheme.colorFor("#A5B2C9")
                             font.family: "JetBrains Mono"
                             font.pixelSize: 11
                         }
@@ -882,6 +885,7 @@ ShellRoot {
 
             Almanac {
                 id: almanac
+                themeColor: value => desktopTheme.colorFor(value)
                 visible: false
                 now: clock.now
                 completedToday: Number(shell.pomodoro.completedToday || 0)

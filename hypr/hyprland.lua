@@ -266,37 +266,37 @@ hl.device({
 local mainMod = "SUPER"
 
 -- Toggle the MAELLE menu when left Super is pressed on its own.
-hl.bind("Super_L", hl.dsp.exec_cmd([[bash "$HOME/.config/waybar/scripts/system.sh" --toggle]]), { release = true })
+hl.bind("Super_L", hl.dsp.exec_cmd([[bash "$HOME/.config/waybar/scripts/system.sh" --toggle]]), { release = true, description = "Toggle the MAELLE menu" })
 
 -- Example binds, see https://wiki.hypr.land/Configuring/Basics/Binds/ for more
-hl.bind(mainMod .. " + U", hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + U", hl.dsp.exec_cmd(terminal), { description = "Open a terminal" })
 
 -- Physical [ and ] keys open Steam Store and Library.
 hl.bind(mainMod .. " + code:34", hl.dsp.exec_cmd("/usr/bin/steam steam://store"))
 hl.bind(mainMod .. " + code:35", hl.dsp.exec_cmd("/usr/bin/steam steam://open/games"))
 
-local closeWindowBind = hl.bind(mainMod .. " + Q", hl.dsp.window.close())
+local closeWindowBind = hl.bind(mainMod .. " + Q", hl.dsp.window.close(), { description = "Close the active window" })
 -- closeWindowBind:set_enabled(false)
 
 hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"))
-hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
-hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
+hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }), { description = "Toggle maximized window" })
+hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), { description = "Toggle fullscreen window" })
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(runmenu))
 hl.bind("mouse:272", hl.dsp.exec_cmd("~/.config/quickshell/retro/dismiss-power-menu.sh"), { click = true, non_consuming = true })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + I", hl.dsp.layout("togglesplit"))    -- dwindle only
-hl.bind(mainMod .. " + SHIFT + right", hl.dsp.window.move({ monitor = "DP-2" }))
-hl.bind(mainMod .. " + SHIFT + left", hl.dsp.window.move({ monitor = "DP-1" }))
+hl.bind(mainMod .. " + SHIFT + right", hl.dsp.window.move({ monitor = "DP-2" }), { description = "Move window to DP-2" })
+hl.bind(mainMod .. " + SHIFT + left", hl.dsp.window.move({ monitor = "DP-1" }), { description = "Move window to DP-1" })
 hl.bind(mainMod .. " + SHIFT + H", hl.dsp.window.move({ direction = "left" }))
 hl.bind(mainMod .. " + SHIFT + L", hl.dsp.window.move({ direction = "right" }))
 hl.bind(mainMod .. " + SHIFT + J", hl.dsp.window.move({ direction = "down" }))
 hl.bind(mainMod .. " + SHIFT + K", hl.dsp.window.move({ direction = "up" }))
-hl.bind(mainMod .. " + CTRL + L", hl.dsp.window.move({ monitor = "DP-2" }))
-hl.bind(mainMod .. " + CTRL + H", hl.dsp.window.move({ monitor = "DP-1" }))
-hl.bind(mainMod .. " + CTRL + right", hl.dsp.window.move({ monitor = "DP-2" }))
-hl.bind(mainMod .. " + CTRL + left", hl.dsp.window.move({ monitor = "DP-1" }))
+hl.bind(mainMod .. " + CTRL + L", hl.dsp.window.move({ monitor = "DP-2" }), { description = "Move window to DP-2" })
+hl.bind(mainMod .. " + CTRL + H", hl.dsp.window.move({ monitor = "DP-1" }), { description = "Move window to DP-1" })
+hl.bind(mainMod .. " + CTRL + right", hl.dsp.window.move({ monitor = "DP-2" }), { description = "Move window to DP-2" })
+hl.bind(mainMod .. " + CTRL + left", hl.dsp.window.move({ monitor = "DP-1" }), { description = "Move window to DP-1" })
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + h", hl.dsp.focus({ direction = "left" }))
@@ -323,10 +323,10 @@ end
 hl.bind(mainMod .. " + Tab ", hl.dsp.focus({ workspace = "previous" }))
 
 -- Example special workspace (scratchpad)
-hl.bind(mainMod .. " + S", hl.dsp.exec_cmd("~/bin/steam_launcher.sh"))
+hl.bind(mainMod .. " + S", hl.dsp.exec_cmd("~/bin/steam_launcher.sh"), { description = "Open the Steam game launcher" })
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 
-hl.bind(mainMod .. " + SHIFT + O", hl.dsp.exec_cmd("systemctl suspend"))
+hl.bind(mainMod .. " + SHIFT + O", hl.dsp.exec_cmd("systemctl suspend"), { description = "Suspend the desktop" })
 
 -- Scroll through existing workspaces with mainMod + scroll
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
@@ -355,11 +355,11 @@ hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"
 -- Requires playerctl
 hl.bind(mainMod .. " + right", hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any next"),       { locked = true })
 hl.bind(mainMod .. " + left",  hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any previous"),   { locked = true })
-hl.bind(mainMod .. " + space", hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any play-pause"), { locked = true })
+hl.bind(mainMod .. " + space", hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any play-pause"), { locked = true, description = "Play or pause media" })
 hl.bind(mainMod .. " + SHIFT + T",
-    hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current ugotocooked --yes --notify]]))
+    hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current ugotocooked --yes --notify]]), { description = "TIDAL: add current track to ugotocooked" })
 hl.bind(mainMod .. " + SHIFT + I",
-    hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current INCOMING --yes --notify]]))
+    hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current INCOMING --yes --notify]]), { description = "TIDAL: add current track to INCOMING" })
 
 
 --------------------------------
@@ -369,9 +369,13 @@ hl.bind(mainMod .. " + SHIFT + I",
 -- See https://wiki.hypr.land/Configuring/Basics/Window-Rules/
 -- and https://wiki.hypr.land/Configuring/Basics/Workspace-Rules/
 
-hl.workspace_rule({ workspace = "3", monitor = "DP-1" })
-hl.workspace_rule({ workspace = "5", layout = "master" })
-hl.workspace_rule({ workspace = "6", monitor = "DP-2" })
+-- Numeric IDs match the labels in the Quickshell taskbar.
+local workspace = { games = "3", codex = "5", music = "6", video = "7" }
+
+hl.workspace_rule({ workspace = workspace.games, monitor = "DP-1" })
+hl.workspace_rule({ workspace = workspace.codex, layout = "master" })
+hl.workspace_rule({ workspace = workspace.music, monitor = "DP-2" })
+hl.workspace_rule({ workspace = workspace.video, monitor = "DP-1" })
 
 -- Example window rules that are useful
 
@@ -432,15 +436,15 @@ hl.window_rule({
 
 hl.window_rule({
     name = "haruna-start-fullscreen",
-    match = { class = "^(org\\.kde\\.haruna)$" },
-    workspace = "7",
+    match = { class = "^(haruna|org\\.kde\\.haruna)$" },
+    workspace = workspace.video,
     fullscreen = true,
 })
 
 hl.window_rule({
     name = "tidal-music-workspace",
     match = { class = "^(com\\.mastermindzh\\.tidal-hifi)$" },
-    workspace = "6",
+    workspace = workspace.music,
 })
 
 -- HyprMod managed settings

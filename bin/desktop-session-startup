@@ -11,3 +11,4 @@ if (( ${#variables[@]} )); then
     systemctl --user import-environment "${variables[@]}"
 fi
 systemctl --user start mako.service hyprpaper.service
+"$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/desktop-theme" apply

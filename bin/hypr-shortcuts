@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""List or search the bindings registered with the running compositor."""
+
+import argparse
+import json
+import subprocess
+
+
+MODIFIERS = ("Shift", "Caps Lock", "Ctrl", "Alt", "Mod2", "Mod3", "Super", "Mod5")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("search", nargs="*", help="case-insensitive words to match")
+    args = parser.parse_args()
+    try:
+        result = subprocess.run(["hyprctl", "-j", "binds"], capture_output=True, text=True, timeout=5)
+        if result.returncode:
+            parser.exit(1, result.stderr or result.stdout or "Could not read live Hyprland bindings.\n")
+        bindings = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        parser.exit(1, f"Could not read live Hyprland bindings: {exc}\n")
+
+    rows = []
+    for bind in bindings:
+        modifiers = [name for bit, name in enumerate(MODIFIERS) if bind["modmask"] & (1 << bit)]
+        key = bind["key"] or (f"code:{bind['keycode']}" if bind["keycode"] else "*")
+        if bind["release"] and key == "Super_L" and modifiers == ["Super"]:
+            modifiers = []
+        shortcut = " + ".join([*modifiers, key])
+        if bind["submap"]:
+            shortcut += f" [{bind['submap']}]"
+        dispatcher = bind["dispatcher"]
+        argument = "" if dispatcher.startswith("HL.Dispatcher(") else bind["arg"]
+        description = bind["description"] or " ".join(filter(None, (dispatcher, argument)))
+        line = f"{shortcut:<33} {description}"
+        if all(word.casefold() in line.casefold() for word in args.search):
+            rows.append((not bool(bind["description"]), line))
+    for _, line in sorted(rows, key=lambda row: row[0]):
+        print(line)
+    return 0 if rows else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

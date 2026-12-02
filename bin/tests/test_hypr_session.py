@@ -20,6 +20,27 @@ def window(address, title='editor', ws=5, x=1000, y=0, width=1000, height=1000):
 
 
 class SessionTests(unittest.TestCase):
+    def test_check_reports_ambiguous_match_and_missing_executable_without_actions(self):
+        reuse = window('old')
+        missing = dict(window('missing'), initialClass='missing', argv=['/nonexistent/check-test'])
+        state = dict(windows=[reuse, missing])
+        responses = dict(monitors=[], clients=[window('first'), window('second')])
+        with patch.object(mod, 'hypr_json', side_effect=responses.__getitem__), \
+                patch.object(mod, 'dispatch') as dispatch, \
+                patch.object(mod.subprocess, 'Popen') as launch, patch('builtins.print') as output:
+            self.assertEqual(mod.check_session(state), 1)
+            dispatch.assert_not_called()
+            launch.assert_not_called()
+        messages = "\n".join(call.args[0] for call in output.call_args_list)
+        self.assertIn('2 equally ranked windows', messages)
+        self.assertIn('executable unavailable: /nonexistent/check-test', messages)
+
+    def test_doublecmd_restore_uses_shared_launcher_and_preserves_arguments(self):
+        saved = dict(window('old'), initialClass='doublecmd',
+                     argv=['env', 'QT_QPA_PLATFORM=xcb', '/usr/bin/doublecmd', '/tmp/two words'])
+        self.assertEqual(mod.launch_argv(saved),
+                         [str(Path.home() / 'bin/doublecmd-xcb'), '/tmp/two words'])
+
     def test_dwindle_pair_restores_order_and_size(self):
         left = window('old-left', ws=2, x=0, width=1872)
         right = window('old-right', ws=2, x=1880, width=672)

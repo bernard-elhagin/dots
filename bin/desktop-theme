@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+theme_dir="${XDG_STATE_HOME:-$HOME/.local/state}/desktop-theme"
+selection="$theme_dir/current"
+repo_dir="$(dirname -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")")"
+wallpaper="$repo_dir/hypr/wallpapers/christmas.jpg"
+
+current_theme() {
+    if [[ -r "$selection" && "$(< "$selection")" == christmas ]]; then
+        printf '%s\n' christmas
+    else
+        printf '%s\n' default
+    fi
+}
+
+set_christmas_wallpaper() {
+    local attempt monitors monitor
+    [[ -r "$wallpaper" ]] || return 1
+    # At login the service can be active before its socket starts accepting requests.
+    for ((attempt = 0; attempt < 30; attempt++)); do
+        if hyprctl hyprpaper listactive >/dev/null 2>&1; then
+            monitors="$(hyprctl -j monitors | jq -er '.[].name')" || return 1
+            while IFS= read -r monitor; do
+                hyprctl hyprpaper wallpaper "$monitor,$wallpaper,cover" || return 1
+            done <<< "$monitors"
+            return 0
+        fi
+        sleep 0.1
+    done
+    printf '%s\n' 'Could not connect to hyprpaper.' >&2
+    return 1
+}
+
+apply_theme() {
+    if [[ "$1" == christmas ]]; then
+        set_christmas_wallpaper && makoctl mode -a christmas
+    else
+        # Reload the normal per-monitor wallpapers from hyprpaper.conf.
+        systemctl --user restart hyprpaper.service && makoctl mode -r christmas
+    fi
+}
+
+case "${1:-}" in
+    status) current_theme; exit ;;
+    apply|christmas|default) ;;
+    *) printf 'Usage: %s christmas|default|status\n' "${0##*/}" >&2; exit 2 ;;
+esac
+
+umask 077
+mkdir -p -- "$theme_dir"
+exec 9>"$theme_dir/lock"
+flock 9
+
+previous="$(current_theme)"
+if [[ "$1" == apply ]]; then
+    if [[ "$previous" == christmas ]]; then
+        apply_theme "$previous"
+    fi
+    exit
+fi
+
+pending="$(mktemp -- "$theme_dir/.current.XXXXXX")"
+trap 'rm -f -- "$pending"' EXIT
+printf '%s\n' "$1" > "$pending"
+
+if apply_theme "$1" && mv -fT -- "$pending" "$selection"; then
+    printf 'Desktop theme: %s\n' "$1"
+else
+    printf 'Could not apply %s. Restoring %s.\n' "$1" "$previous" >&2
+    apply_theme "$previous" || true
+    exit 1
+fi

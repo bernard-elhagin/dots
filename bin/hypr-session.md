@@ -6,6 +6,13 @@ Both are wrappers for `hypr-session.sh save|restore`; all accept
 Run a fresh save to capture placement metadata. Old version-1 JSON snapshots
 remain readable; the old `saved_session.txt` format is no longer used.
 
+Run `hypr-restore.sh --check` to preview reuse and launch decisions against
+the current desktop. It lists each saved window's workspace and monitor and
+flags issues such as equally ranked matches, missing executables, disconnected
+monitors, or unsupported saved dwindle geometry. It returns 1 when it reports
+an issue. It only queries Hyprland and reads the snapshot. A preview before
+logout reflects the windows that are open at the time.
+
 Saving is atomic and does not modify windows. Snapshots include process
 arguments and working directories, workspace/monitor assignments, window
 identity, floating geometry and fullscreen state. Snapshot permissions are 600.
@@ -55,7 +62,9 @@ and dialog windows do not end the wait early. Its launcher may hand off to an
 existing process; reused windows are also checked during this wait.
 Discord is reopened through its stable `discord` launcher rather than the
 versioned executable captured in the snapshot, so application updates do not
-invalidate older snapshots. Explicit `startup.argv` settings still take precedence.
+invalidate older snapshots. Double Commander uses `~/bin/doublecmd-xcb`, the
+same launcher used by the desktop menu. Explicit `startup.argv` settings still
+take precedence.
 Every matched window is explicitly moved by its new address to its saved workspace.
 Workspace focus at launch time is only a hint, not the placement mechanism.
 

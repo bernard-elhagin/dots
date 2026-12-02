@@ -9,6 +9,7 @@ from collections import Counter
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ import time
 DEFAULT_STATE = pathlib.Path.home() / ".config/hypr/session.json"
 POLL_SECONDS = 15
 STEAM_POLL_SECONDS = 180
+MONITOR_GEOMETRY = ("name", "width", "height", "scale", "x", "y")
 
 
 def run_hyprctl(*args, required=True):
@@ -317,37 +319,44 @@ def launch_argv(saved):
     # launcher resolves the current version, including for older snapshots.
     if app_class(saved).lower() == "discord":
         return ["discord"]
+    if app_class(saved).lower() == "doublecmd":
+        argv = saved.get("argv") or []
+        if argv[:1] == ["env"] and argv[1:3] == ["QT_QPA_PLATFORM=xcb", "/usr/bin/doublecmd"]:
+            argv = argv[2:]
+        return [str(pathlib.Path.home() / "bin/doublecmd-xcb"), *argv[1:]]
     return saved.get("argv") or []
 
 
 def match_existing(saved, claimed, unique_class=False):
-    current = clients_now()
+    return next(iter(existing_matches(saved, claimed, unique_class, clients_now())), None)
+
+
+def existing_matches(saved, claimed, unique_class, current):
     if saved.get("startup"):
         same_live_window = [c for c in current if c.get("address") not in claimed
                             and c.get("address") == saved.get("savedAddress")
                             and c.get("pid") == saved.get("pid")
                             and app_class(c) == app_class(saved)]
         if len(same_live_window) == 1:
-            return same_live_window[0]
+            return same_live_window
     candidates = [c for c in current
                   if c.get("address") not in claimed and window_matches(saved, c)]
     if startup_options(saved).get("class") and len(candidates) == 1:
-        return candidates[0]
+        return candidates
     # Exact titles first, then same workspace. Never consume a window twice.
     title = saved.get("title")
     exact = [c for c in candidates if title and c.get("title") == title]
-    if exact:
-        return max(exact, key=lambda c: workspace_selector(c.get("workspace") or {}) ==
-                   workspace_selector(saved.get("workspace") or {}))
     same_ws = [c for c in candidates if workspace_selector(c.get("workspace") or {}) ==
                workspace_selector(saved.get("workspace") or {})]
+    if exact:
+        return [c for c in exact if c in same_ws] or exact
     if same_ws:
-        return same_ws[0]
+        return same_ws
     # If there is only one saved window of this class, a changed title and
     # workspace need not trigger a second launch of an already running app.
     if unique_class and len(candidates) == 1:
-        return candidates[0]
-    return None
+        return candidates
+    return []
 
 
 def clients_now():
@@ -563,8 +572,9 @@ def restore_dwindle_pairs(state, restored):
         old_monitor = next((m for m in state.get("monitors", [])
                             if m.get("name") == workspace.get("monitor")), None)
         new_monitor = monitors.get(current.get("monitor"))
-        fields = ("name", "width", "height", "scale", "x", "y")
-        if not old_monitor or not new_monitor or any(old_monitor.get(k) != new_monitor.get(k) for k in fields):
+        if not old_monitor or not new_monitor or any(
+            old_monitor.get(k) != new_monitor.get(k) for k in MONITOR_GEOMETRY
+        ):
             print(f"Skipping dwindle pair on {selector}: monitor geometry changed")
             continue
         # Both leaves must form one horizontal or vertical split.
@@ -608,7 +618,7 @@ def restore_dwindle_pairs(state, restored):
         print(f"Restored two-window dwindle geometry on workspace {selector}")
 
 
-def restore_session(path):
+def load_session(path):
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -622,6 +632,82 @@ def restore_session(path):
             startup_options(saved)
     except ValueError as exc:
         raise RuntimeError(f"Invalid startup settings: {exc}")
+    return state
+
+
+def check_session(state):
+    monitors = {m["name"]: m for m in hypr_json("monitors")}
+    current = hypr_json("clients")
+    saved_workspaces = {workspace_selector(w): w for w in state.get("workspaces", [])}
+    old_monitors = {m["name"]: m for m in state.get("monitors", [])}
+    windows = state.get("windows", [])
+    class_counts = Counter(startup_options(w).get("class", app_class(w)) for w in windows)
+    claimed = set()
+    issues = 0
+    for saved in windows:
+        ws = saved.get("workspace") or {}
+        selector = workspace_selector(ws)
+        monitor = ws.get("monitor") or saved_workspaces.get(selector, {}).get("monitor")
+        kind = app_class(saved)
+        startup = startup_options(saved)
+        wanted = startup.get("class", kind)
+        target = f"workspace {selector or '?'} / {monitor or 'monitor unspecified'}"
+        problems = []
+        launcher = ""
+        if monitor and monitor not in monitors:
+            problems.append(f"monitor {monitor} disconnected")
+        matches = existing_matches(saved, claimed, class_counts[wanted] == 1, current) if kind else []
+        if not kind:
+            action = "Skip"
+            problems.append("missing application class")
+        elif matches:
+            action = "Reuse"
+            claimed.add(matches[0]["address"])
+            if len(matches) > 1:
+                problems.append(f"{len(matches)} equally ranked windows")
+        else:
+            argv = launch_argv(saved)
+            action = "Launch" if argv else "Skip"
+            cwd = startup.get("cwd", saved.get("cwd"))
+            if startup and cwd and not os.path.isdir(cwd):
+                problems.append(f"startup directory missing: {cwd}")
+            if not argv:
+                problems.append("missing launch command")
+            else:
+                executable = pathlib.Path(argv[0])
+                if executable.name != kind:
+                    launcher = f" via {executable.name}"
+                if "/" in argv[0] and not executable.is_absolute():
+                    base = pathlib.Path(cwd) if cwd and os.path.isdir(cwd) else pathlib.Path.home()
+                    executable = base / executable
+                if not shutil.which(str(executable)):
+                    problems.append(f"executable unavailable: {argv[0]}")
+        details = f" ({'; '.join(problems)})" if problems else ""
+        print(f"{action} {kind or 'window'}{launcher} -> {target}{details}")
+        issues += bool(problems)
+
+    for selector, workspace in saved_workspaces.items():
+        tiled = [w for w in windows if workspace_selector(w.get("workspace") or {}) == selector
+                 and not w.get("floating") and not w.get("fullscreen")]
+        if workspace.get("layout") != "dwindle" or len(tiled) < 2:
+            continue
+        monitor = workspace.get("monitor")
+        old, new = old_monitors.get(monitor), monitors.get(monitor)
+        if len(tiled) > 2:
+            reason = "more than two tiled windows"
+        elif not old or not new or any(old.get(k) != new.get(k) for k in MONITOR_GEOMETRY):
+            reason = "saved monitor geometry unavailable or changed"
+        elif any(not w.get("at") or not w.get("size") for w in tiled) or split_axis(tiled) is None:
+            reason = "saved windows do not form one split"
+        else:
+            continue
+        print(f"Workspace {selector}: saved dwindle geometry cannot be restored ({reason})")
+        issues += 1
+    return int(bool(issues))
+
+
+def restore_session(path):
+    state = load_session(path)
 
     monitor_names = {m.get("name") for m in hypr_json("monitors")}
     for workspace in state.get("workspaces", []):
@@ -678,10 +764,15 @@ def main():
     parser.add_argument("action", choices=("save", "restore"))
     parser.add_argument("--file", type=pathlib.Path, default=DEFAULT_STATE,
                         help=f"session JSON path (default: {DEFAULT_STATE})")
+    parser.add_argument("--check", action="store_true", help="preview restore without changing the desktop")
     args = parser.parse_args()
+    if args.check and args.action != "restore":
+        parser.error("--check requires restore")
     try:
         if args.action == "save":
             save_session(args.file)
+        elif args.check:
+            return check_session(load_session(args.file))
         else:
             restore_session(args.file)
     except RuntimeError as exc:
