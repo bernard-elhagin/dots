@@ -273,6 +273,7 @@ link_repo_path zsh .zsh
 install_tmux
 
 # Application configurations
+copy_repo_config codex/config.toml .codex/config.toml
 link_repo_path bin/tidal-playlist .local/bin/tidal-playlist
 link_repo_path codex/skills/desktop-troubleshooting .codex/skills/desktop-troubleshooting
 link_repo_path codex/skills/shell-scripting .codex/skills/shell-scripting

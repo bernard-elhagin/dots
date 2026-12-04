@@ -1,0 +1,106 @@
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+[tui]
+screen_reader_detection_done = true
+status_line = ["model-with-reasoning", "current-dir", "run-state", "five-hour-limit", "weekly-limit", "used-tokens", "total-input-tokens", "total-output-tokens"]
+status_line_use_colors = true
+theme = "dracula"
+sidebar_width_percent = 62
+
+[tui.model_availability_nux]
+"gpt-6.1-sol" = 4
+
+[projects."/home/bertold/dots"]
+trust_level = "trusted"
+
+[projects."/home/bertold/Development/SuperFarmer"]
+trust_level = "trusted"
+
+[projects."/home/bertold/Development/Projects/compiler"]
+trust_level = "trusted"
+
+[projects."/home/bertold/Development/Projects/magic"]
+trust_level = "trusted"
+
+[projects."/home/bertold/Development/Projects/java-test"]
+trust_level = "trusted"
+
+[marketplaces.openai-bundled]
+source_type = "local"
+source = "/home/bertold/.codex/.tmp/bundled-marketplaces/openai-bundled"
+
+[marketplaces.openai-primary-runtime]
+source_type = "local"
+source = "/home/bertold/.cache/codex-runtimes/codex-primary-runtime/plugins/openai-primary-runtime"
+
+[plugins."codex-app-tools@openai-bundled"]
+enabled = true
+
+[plugins."browser@openai-bundled"]
+enabled = true
+
+[plugins."unified-computer-use@openai-bundled"]
+enabled = true
+
+[plugins."visualize@openai-bundled"]
+enabled = true
+
+[plugins."documents@openai-primary-runtime"]
+enabled = true
+
+[plugins."pdf@openai-primary-runtime"]
+enabled = true
+
+[plugins."spreadsheets@openai-primary-runtime"]
+enabled = true
+
+[plugins."presentations@openai-primary-runtime"]
+enabled = true
+
+[plugins."template-creator@openai-primary-runtime"]
+enabled = true
+
+[plugins."app-6963c1dcd0308191aa3857d94c4cb909@openai-curated-remote"]
+enabled = true
+
+[plugins."memory@openai-curated-remote"]
+enabled = false
+
+[mcp_servers.node_repl]
+args = []
+command = "/usr/lib/chatgpt/resources/cua_node/bin/node_repl"
+env_vars = ["BROWSER_USE_ACCESS_EXECUTOR_ID", "BROWSER_USE_ACCESS_PIPE_PATH", "BROWSER_USE_ACCESS_VERIFYING_IDENTITY", "CODEX_APP_RUNTIME_CLI_PATH"]
+startup_timeout_sec = 120
+
+[mcp_servers.node_repl.env]
+NODE_REPL_NATIVE_PIPE_CONNECT_TIMEOUT_MS = "1000"
+NODE_REPL_NODE_MODULE_DIRS = "/usr/lib/chatgpt/resources/cua_node/lib/node_modules"
+NODE_REPL_NODE_PATH = "/usr/lib/chatgpt/resources/cua_node/bin/node"
+NODE_REPL_TRUSTED_CODE_PATHS = "/home/bertold/.codex:/usr/lib/chatgpt/resources/cua_node/lib/node_modules"
+CODEX_HOME = "/home/bertold/.codex"
+BROWSER_USE_AVAILABLE_BACKENDS = "chrome,iab,mcpapps"
+BROWSER_USE_TINYSKY_ENABLED = "1"
+NODE_REPL_INSTRUCTIONS_USE_CASE_BROWSER = ""
+NODE_REPL_INSTRUCTIONS_USE_CASE_CHROME = ""
+BROWSER_USE_CODEX_APP_BUILD_FLAVOR = "prod"
+BROWSER_USE_CODEX_APP_VERSION = "26.1120.50957"
+NODE_REPL_TRUSTED_SERVICES = '{"browser":"/home/bertold/.codex/plugins/cache/openai-bundled/browser/26.1120.50957/scripts/browser-service.mjs"}'
+CODEX_CLI_PATH = "/usr/lib/chatgpt/resources/codex"
+NODE_REPL_LAZY_TRUSTED_WORKER = "0"
+
+[mcp_servers.arduino-lab]
+command = "/home/bertold/.local/bin/arduino-lab"
+
+startup_timeout_sec = 30
+tool_timeout_sec = 900
+
+[desktop]
+conversationDetailMode = "STEPS_COMMANDS"
+ambient-suggestions-enabled = true
+
+[features]
+memories = true
+hooks = true
+
+#[mcp_servers.cua_repl]
+#enabled = false
