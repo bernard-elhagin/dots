@@ -15,7 +15,7 @@ use Tidal::Covers         qw(cover_candidates);
 use Tidal::Genres         qw(genre_seeds);
 use Tidal::IgnoredArtists qw(ignored_track);
 
-our @EXPORT_OK = qw(resolve discover create append delete_playlist import_plan);
+our @EXPORT_OK = qw(resolve discover create append remove_current delete_playlist import_plan);
 
 sub plan_path( $args, $name ) {
     return $args->{output} if defined $args->{output};
@@ -675,6 +675,31 @@ sub append($args) {
         appended  => scalar( @{ $operation->{tracks} } ),
         operation => $path
     };
+}
+
+sub remove_current($args) {
+    my $playlist = playlist_id( $args->{destination}, $args->{country} );
+    my $track = $args->{current_track};
+    my $endpoint = '/playlists/' . escape($playlist) . '/relationships/items';
+    my $entry;
+    pages(
+        $endpoint . '?' . query( countryCode => $args->{country} ),
+        sub ($doc) {
+            for my $item ( data_list($doc) ) {
+                next unless $item->{type} eq 'tracks' && $item->{id} eq $track->{id};
+                $entry //= $item;
+            }
+        }
+    );
+    my $result = { playlist => $playlist, track => $track, present => $entry ? 1 : 0, removed => 0 };
+    return $result unless $entry && $args->{yes};
+    my $item_id = $entry->{meta}{itemId};
+    die "TIDAL did not identify the playlist entry.\n" unless defined($item_id) && length($item_id);
+    api( 'DELETE', $endpoint,
+        { data => [ { type => 'tracks', id => "$track->{id}", meta => { itemId => $item_id } } ] },
+        key => uuid() );
+    $result->{removed} = 1;
+    return $result;
 }
 
 sub delete_playlist($args) {

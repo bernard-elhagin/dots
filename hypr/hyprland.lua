@@ -362,6 +362,10 @@ hl.bind(mainMod .. " + SHIFT + T",
     hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current ugotocooked --yes --notify]]), { description = "TIDAL: add current track to ugotocooked" })
 hl.bind(mainMod .. " + SHIFT + I",
     hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current INCOMING --yes --notify]]), { description = "TIDAL: add current track to INCOMING" })
+hl.bind(mainMod .. " + CTRL + SHIFT + T",
+    hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" remove-current ugotocooked --yes --notify]]), { description = "TIDAL: remove current track from ugotocooked" })
+hl.bind(mainMod .. " + CTRL + SHIFT + I",
+    hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" remove-current INCOMING --yes --notify]]), { description = "TIDAL: remove current track from INCOMING" })
 
 
 --------------------------------

@@ -20,6 +20,7 @@ if (( CURRENT == 2 )); then
     subcommands=(
         'analyze-audio:Estimate tempo, key and mood from local audio'
         'append:Append tracks from another playlist'
+        'remove-current:Remove the playing track from a playlist'
         'append-current:Append the track playing in TIDAL Hi-Fi'
         'create:Create an unlisted playlist from a plan'
         'delete:Delete a playlist and save a local backup'
@@ -49,7 +50,7 @@ shift words
 specs=( '(-h --help)'{-h,--help}'[Show help]' )
 case $subcommand in
     analyze-audio|create|favorites|ignore|import-plan|login) ;;
-    append|append-current|delete|discover|features|playlists|resolve|tracks)
+    append|append-current|remove-current|delete|discover|features|playlists|resolve|tracks)
         specs+=( '--country=[Select catalog country]:country code:(GB UK US)' ) ;;
     *) return 1 ;;
 esac
@@ -63,7 +64,7 @@ case $subcommand in
         specs+=( '--seconds=[Limit audio duration]:seconds:' '--track-id=[Link results to a TIDAL track]:track ID:'
             "$output" '1:audio file:_files' ) ;;
     append) specs+=( "$yes" "$resume" '1:source playlist:' '2:destination playlist:' ) ;;
-    append-current) specs+=( "$yes" '--notify[Show a desktop notification]' '1:destination playlist:' ) ;;
+    append-current|remove-current) specs+=( "$yes" '--notify[Show a desktop notification]' '1:destination playlist:' ) ;;
     create) specs+=( "$yes" "$ignore" '1:plan file:_files -g "*.json"' ) ;;
     delete) specs+=( "$yes" "$resume" '1:playlist:' ) ;;
     discover)

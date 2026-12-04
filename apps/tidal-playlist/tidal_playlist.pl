@@ -12,7 +12,7 @@ use Tidal::Catalog
 use Tidal::IgnoredArtists qw(ignored_artists);
 use Tidal::ArtistCountries qw(exclude_polish_artists polish_artist_filter);
 use Tidal::Genres         qw(genre_names);
-use Tidal::Playlist       qw(resolve discover create append delete_playlist import_plan);
+use Tidal::Playlist       qw(resolve discover create append remove_current delete_playlist import_plan);
 
 my %commands = (
     login   => [ 'Authorize through a local callback', [], 'client-id=s' ],
@@ -34,6 +34,7 @@ my %commands = (
         'Append a playlist without duplicate recordings', [ 'source?', 'destination?' ],
         'resume=s',                                       'yes'
     ],
+    'remove-current' => [ 'Remove the playing track from a playlist', ['destination'], 'yes', 'notify' ],
     'append-current' => [ 'Append the track playing in TIDAL Hi-Fi', ['destination'], 'yes', 'notify' ],
     delete   => [ 'Delete a playlist and save a local backup', ['playlist?'], 'resume=s', 'yes' ],
     discover => [
@@ -230,8 +231,9 @@ sub command( $name, $args ) {
     return [ owned_playlists( $args->{country} ) ]             if $name eq 'playlists';
     return { tracks => [ favorite_tracks() ] }                 if $name eq 'favorites';
 
-    if ( $name eq 'append-current' ) {
+    if ( $name eq 'append-current' || $name eq 'remove-current' ) {
         $args->{current_track} = current_track( $args->{country} );
+        return remove_current($args) if $name eq 'remove-current';
         return append( { %$args, track => $args->{current_track} } );
     }
 
@@ -320,7 +322,8 @@ sub main(@argv) {
 
     if ($error) {
         $error =~ s/\s+\z//;
-        notify( 'Could not add TIDAL track', $track_label, $error ) if $args->{notify} && $args->{yes};
+        my $action = $name eq 'remove-current' ? 'remove' : 'add';
+        notify( "Could not $action TIDAL track", $track_label, $error ) if $args->{notify} && $args->{yes};
 
         if ($machine) {
             binmode STDERR, ':raw';
@@ -335,6 +338,9 @@ sub main(@argv) {
     if ( $args->{notify} && $args->{yes} ) {
         my $destination = $args->{destination};
         my $title = $result->{appended} ? "Added to $destination" : "Already in $destination";
+        if ( $name eq 'remove-current' ) {
+            $title = $result->{removed} ? "Removed from $destination" : "Already absent from $destination";
+        }
         notify( $title, $track_label );
     }
 

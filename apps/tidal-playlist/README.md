@@ -101,6 +101,10 @@ All collection reads follow pagination, failing if their safety limit is
 exceeded rather than treating an incomplete read as complete. Mixed playlists
 containing videos are rejected by track-management commands.
 
+`remove-current PLAYLIST` previews removal of the first entry matching the playing track ID.
+Use `--yes --notify` to remove it and display the track title and artist. In Hyprland,
+Super+Ctrl+Shift+T removes from ugotocooked and Super+Ctrl+Shift+I removes from INCOMING.
+
 `append-current` reads the playing track URL from TIDAL Hi-Fi using `playerctl`
 and applies the same duplicate checks. It previews by default. Use `--yes`
 to append, and `--notify` to show the outcome with the track title and artist.
