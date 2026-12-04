@@ -37,6 +37,10 @@ Do not commit credentials, private keys, host-specific secrets, or generated app
 
 ## Agent skills
 
+### TIDAL playlist generator
+
+Read `apps/tidal-playlist/AGENTS.md` before using or changing the generator.
+
 ### Issue tracker
 
 Issues and specs live in GitHub Issues for `bernard-elhagin/dots`.

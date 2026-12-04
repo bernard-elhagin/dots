@@ -12,6 +12,7 @@ use Tidal::Catalog
     qw(normalize identities track_rows album_seeds artist_match artist_seeds favorite_tracks favorite_artist_ids
     playlist_id playlist_tracks search matches_features track_seed track_details);
 use Tidal::Covers         qw(cover_candidates);
+use Tidal::Genres         qw(genre_seeds);
 use Tidal::IgnoredArtists qw(ignored_track);
 
 our @EXPORT_OK = qw(resolve discover create append delete_playlist import_plan);
@@ -254,7 +255,7 @@ sub similar_candidates( $args, $seeds, $seen, $credit_lookup, $artist_exclusions
 sub discover($args) {
     my $country = $args->{country};
     my $ignored = $args->{ignored_artists} // {};
-    my ( $source, $album, $artist, $track, $output_artist, @seeds );
+    my ( $source, $album, $artist, $track, $genre, $output_artist, @seeds );
     if ( defined( $args->{track} ) || defined( $args->{covers} ) ) {
         if ( defined $args->{artist} ) {
             $output_artist = artist_match( $args->{artist}, $country );
@@ -270,6 +271,10 @@ sub discover($args) {
     } elsif ( defined $args->{album} ) {
         my $tracks;
         ( $album, $tracks ) = album_seeds( $args->{album}, $country );
+        @seeds = @$tracks;
+    } elsif ( defined $args->{genre} ) {
+        my $tracks;
+        ( $genre, $tracks ) = genre_seeds( $args->{genre}, $country, $args->{pages} );
         @seeds = @$tracks;
     } elsif ( $args->{'from-favorites'} ) {
         $source = 'favorites';
@@ -381,6 +386,7 @@ sub discover($args) {
     my $description =
           $album         ? "Discovery based on $album->{title}."
         : $artist        ? "Discovery based on tracks by $artist->{name}."
+        : $genre         ? "Discovery based on curated $genre->{name} seed tracks."
         : $output_artist ? "Track recommendations credited to $output_artist->{name}."
         : $work          ? 'Cover recordings identified by MusicBrainz.'
         : $track         ? 'Discovery based on a single track.'
@@ -398,6 +404,8 @@ sub discover($args) {
 
     if ($album) {
         $plan->{source_album} = $album;
+    } elsif ($genre) {
+        $plan->{source_genre} = $genre;
     } elsif ($artist) {
         $plan->{source_artist} = $artist;
     } elsif ($track) {

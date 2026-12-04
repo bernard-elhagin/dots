@@ -37,6 +37,35 @@ sub catalog_doc(@rows) {
     return { data => \@data, included => \@included };
 }
 
+subtest 'genre discovery resolves curated seeds and records their provenance' => sub {
+    local *Tidal::Genres::track_details = sub { return };
+    local *Tidal::Genres::search = sub ( $wanted, $country, $limit ) {
+        is( $country, 'GB', 'uses the requested market' ) if $wanted->{artist} eq 'Nas';
+        return unless $wanted->{artist} eq 'Nas';
+        return ( { %$wanted, id => '10', available => 1, isrc => 'nas-seed' } );
+    };
+    local *Tidal::Genres::progress = sub { };
+    local *Tidal::Playlist::progress = sub { };
+    local *Tidal::Client::api = sub ( $method, $path ) {
+        is( $method, 'GET', 'discovery is read-only' );
+        like( $path, qr{/tracks/10/relationships/similarTracks} );
+        return catalog_doc(
+            [ '11', 'Nas', 'Alternate edition', 'nas-seed' ],
+            [ '12', 'Another Artist', 'Another Song', 'another-isrc' ],
+        );
+    };
+    my $result = discover({
+        genre => 'Hip Hop', country => 'GB', name => 'Hip-hop discovery', count => 1,
+        'seed-limit' => 1, pages => 1, mood => [], 'exclude-playlist' => [],
+        'allow-previous' => 1,
+    });
+    is( $result->{tracks}[0]{id}, '12', 'excludes another release of a seed recording' );
+    my $source = load( $result->{plan} )->{source_genre};
+    is( $source->{name}, 'hip-hop' );
+    is_deeply( $source->{tracks}, [ { id => '10', artist => 'Nas', title => 'N.Y. State of Mind' } ] );
+    ok( @{ $source->{unresolved} }, 'records the seeds that could not be resolved' );
+};
+
 subtest 'Python fingerprint and saved plan stay readable' => sub {
     my $payload = { name => 'Música — test', description => '', ids => [ '1', '2' ] };
     is( legacy_digest($payload),

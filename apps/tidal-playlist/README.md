@@ -117,6 +117,7 @@ to append, and `--notify` to show the outcome with the track title and artist.
 ./bin/tidal-playlist discover Cooked --familiar-artists --exclude-favorites --name 'Cooked — Familiar Artists'
 ./bin/tidal-playlist discover --artist "Angine de Poitrine" --name "Angine de Poitrine discoveries"
 ./bin/tidal-playlist discover --album 1653024 --name "Unknown Pleasures discoveries"
+./bin/tidal-playlist discover --genre hip-hop --name "Hip-hop discoveries"
 ./bin/tidal-playlist discover --track "King Crimson - 21st Century Schizoid Man" --name "Schizoid discoveries" --count 10
 ```
 
@@ -133,7 +134,14 @@ TIDAL artist ID, or a TIDAL artist URL. If a name matches multiple artists, the
 tool lists their IDs and links so you can choose. It gathers playable tracks credited to the matched
 TIDAL artist from up to 12 releases, deduplicates recordings, then uses the same
 discovery options and seed limit as playlist mode. Choose exactly one seed source:
-a playlist, `--artist`, `--album`, `--track`, `--covers`, or `--from-favorites`.
+a playlist, `--artist`, `--album`, `--genre`, `--track`, `--covers`, or `--from-favorites`.
+
+`--genre` supports `hip-hop`, `krautrock`, `post-punk`, and `trip-hop`. Each preset looks
+up curated seed tracks in the selected TIDAL catalog and uses their similar-track
+recommendations. Results may include adjacent genres. The plan's `source_genre`
+records resolved seeds and tracks that could not be resolved. Edit
+`lib/Tidal/Genres.pm` to change the presets. An optional track ID pins a specific
+edition, with artist and title search as a fallback if it is unavailable.
 
 `--album` accepts an exact title, `"Artist - Album title"`, a numeric TIDAL
 album ID, or a TIDAL album URL. When several releases match or a title only
