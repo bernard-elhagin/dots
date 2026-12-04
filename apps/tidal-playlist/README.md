@@ -227,6 +227,20 @@ them to `discover`, `resolve`, or `create`. Names are matched against individual
 artist credits, including guest artists, with case and accent differences
 ignored. Discovery and cover plans can still use an ignored artist as a seed.
 With an ignore list, the tool rechecks missing artist credits against the catalog.
+To save a country exclusion for future `discover`, `resolve`, and `create` runs:
+
+```bash
+./bin/tidal-playlist ignore --exclude-polish-artists
+./bin/tidal-playlist ignore --no-exclude-polish-artists
+```
+
+The first command enables the exclusion and the second disables it. It applies
+to any credited artist, including guests, when MusicBrainz identifies Poland as
+their main associated country. The tool matches the artist credit on the same
+recording by ISRC and caches confirmed country matches by TIDAL artist ID.
+Unknown or ambiguous matches remain eligible. The setting is stored locally
+in `artist-country-policy.json` in the TIDAL state directory.
+
 `create` stops before issuing playlist writes if any track credits an ignored
 artist or its full credits cannot be verified.
 

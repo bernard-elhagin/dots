@@ -1,37 +1,14 @@
 package Tidal::Covers;
 use v5.36;
 use Exporter 'import';
-use List::Util     qw(uniq);
-use Time::HiRes    qw(clock_gettime sleep CLOCK_MONOTONIC);
-use Tidal::Client  qw(json pages query);
-use Tidal::Catalog qw(track_rows);
+use List::Util        qw(uniq);
+use Tidal::Client     qw(pages query);
+use Tidal::Catalog    qw(track_rows);
+use Tidal::MusicBrainz qw(musicbrainz);
 
 our @EXPORT_OK = qw(cover_candidates);
 
-my $next_request = 0;
 my $isrc_pattern = qr/\A[A-Z]{2}[A-Z0-9]{3}[0-9]{7}\z/;
-
-sub musicbrainz( $path, %params ) {
-    my $url     = "https://musicbrainz.org/ws/2/$path?" . query( fmt => 'json', %params );
-    my $headers = {
-        'User-Agent' => 'tidal-playlist/1.0 (personal playlist generator)',
-        Accept       => 'application/json'
-    };
-    my ( $status, $body );
-    for my $attempt ( 1 .. 3 ) {
-        my $delay = $next_request - clock_gettime(CLOCK_MONOTONIC);
-        sleep($delay) if $delay > 0;
-        $next_request = clock_gettime(CLOCK_MONOTONIC) + 1.1;
-        ( $status, $body ) = Tidal::Client::transport( 'GET', $url, $headers, undef );
-        last if $attempt == 3 || ( $status // 0 ) !~ /\A(?:429|503)\z/;
-        $next_request = clock_gettime(CLOCK_MONOTONIC) + 2**$attempt;
-    }
-    return {} if ( $status // 0 ) == 404 && $path =~ m{\Aisrc/};
-    die "MusicBrainz lookup failed" . ( $status ? " (HTTP $status)" : '' ) . ". Try again later.\n"
-        unless ( $status // 0 ) == 200;
-
-    return json()->decode($body);
-}
 
 sub cover_candidates( $seed, $country, $limit ) {
     my $seed_isrc = uc( $seed->{isrc} // '' );

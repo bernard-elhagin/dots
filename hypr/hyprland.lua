@@ -287,8 +287,6 @@ hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(runmenu))
 hl.bind("mouse:272", hl.dsp.exec_cmd("~/.config/quickshell/retro/dismiss-power-menu.sh"), { click = true, non_consuming = true })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + I", hl.dsp.layout("togglesplit"))    -- dwindle only
-hl.bind(mainMod .. " + SHIFT + right", hl.dsp.window.move({ monitor = "DP-2" }), { description = "Move window to DP-2" })
-hl.bind(mainMod .. " + SHIFT + left", hl.dsp.window.move({ monitor = "DP-1" }), { description = "Move window to DP-1" })
 hl.bind(mainMod .. " + SHIFT + H", hl.dsp.window.move({ direction = "left" }))
 hl.bind(mainMod .. " + SHIFT + L", hl.dsp.window.move({ direction = "right" }))
 hl.bind(mainMod .. " + SHIFT + J", hl.dsp.window.move({ direction = "down" }))
@@ -355,6 +353,10 @@ hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"
 -- Requires playerctl
 hl.bind(mainMod .. " + right", hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any next"),       { locked = true })
 hl.bind(mainMod .. " + left",  hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any previous"),   { locked = true })
+hl.bind(mainMod .. " + SHIFT + right", hl.dsp.exec_cmd("playerctl --player=tidal-hifi position 5+"),
+    { locked = true, description = "TIDAL: seek forward 5 seconds" })
+hl.bind(mainMod .. " + SHIFT + left", hl.dsp.exec_cmd("playerctl --player=tidal-hifi position 5-"),
+    { locked = true, description = "TIDAL: seek backward 5 seconds" })
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any play-pause"), { locked = true, description = "Play or pause media" })
 hl.bind(mainMod .. " + SHIFT + T",
     hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current ugotocooked --yes --notify]]), { description = "TIDAL: add current track to ugotocooked" })

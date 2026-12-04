@@ -106,14 +106,7 @@ sub artist_credit_status( $row, $ignored, $country, $lookup ) {
     return 'ignored' if ignored_track( $row, $ignored );
     return 'allowed' if $row->{artist_credits_complete};
 
-    my $id = $row->{id};
-    unless ( exists $lookup->{$id} ) {
-        my ($credited) = eval { track_details( $id, $country ) };
-        my $error = $@;
-        die $error if $error && http_status($error) !~ /\A(?:404|410)\z/;
-        $lookup->{$id} = $credited;
-    }
-    my $credited = $lookup->{$id};
+    my $credited = catalog_credits( $row->{id}, $country, $lookup );
     return 'unknown' unless $credited;
     return 'ignored' if ignored_track( $credited, $ignored );
     return 'unknown' unless $credited->{artist_credits_complete};
@@ -123,6 +116,24 @@ sub artist_credit_status( $row, $ignored, $country, $lookup ) {
     my @fields = qw(artist artists artist_ids artist_credits_complete);
     @{$row}{@fields} = @{$credited}{@fields};
     return 'allowed';
+}
+
+sub catalog_credits( $id, $country, $lookup ) {
+    unless ( exists $lookup->{$id} ) {
+        my ($credited) = eval { track_details( $id, $country ) };
+        my $error = $@;
+        die $error if $error && http_status($error) !~ /\A(?:404|410)\z/;
+        $lookup->{$id} = $credited;
+    }
+    return $lookup->{$id};
+}
+
+sub country_excluded( $row, $filter, $country, $lookup ) {
+    return 0 unless $filter;
+    return 1 if $filter->($row);
+    return 0 if $row->{artist_credits_complete} && $row->{isrc};
+    my $credited = catalog_credits( $row->{id}, $country, $lookup );
+    return $credited && $filter->($credited);
 }
 
 sub resolve($args) {
@@ -154,7 +165,8 @@ sub resolve($args) {
         my $status = $selected
             ? artist_credit_status( $selected, $ignored, $country, \%credit_lookup )
             : 'unknown';
-        if ( $status eq 'ignored' ) {
+        if ( $status eq 'ignored'
+            || ( $selected && country_excluded( $selected, $args->{country_filter}, $country, \%credit_lookup ) ) ) {
             ++$skipped;
             next;
         }
@@ -175,7 +187,7 @@ sub resolve($args) {
         save( $path, $plan );
         progress( ( $selected ? 'OK ' : 'REVIEW ' ) . "$track->{artist} — $track->{title}" );
     }
-    die "All suggested tracks credit ignored artists.\n" unless @{ $plan->{entries} };
+    die "All suggested tracks credit excluded artists.\n" unless @{ $plan->{entries} };
     $plan->{expected_tracks}     = scalar @{ $plan->{entries} };
     $plan->{resolution_complete} = JSON::PP::true;
     save( $path, $plan );
@@ -357,6 +369,7 @@ sub discover($args) {
         my @names = uniq map { normalize($_) } @{ $row->{artists} };
         next if grep { $seen{$_} } @keys;
         next if grep { ( $artist_counts{$_} // 0 ) >= $max_per_artist } @names;
+        next if country_excluded( $row, $args->{country_filter}, $country, \%credit_lookup );
         push @selected, $row;
         $seen{$_} = 1 for @keys;
         ++$artist_counts{$_} for @names;
@@ -539,10 +552,11 @@ sub create($args) {
     check_fingerprint( $write, $payload );
     unless ( $write->{complete} ) {
         my $ignored = $args->{ignored_artists} // {};
+        my $country = $plan->{country} // 'GB';
+        my %lookup;
         if ( keys %$ignored ) {
-            my %lookup;
             for my $row (@rows) {
-                my $status = artist_credit_status( $row, $ignored, $plan->{country} // 'GB', \%lookup );
+                my $status = artist_credit_status( $row, $ignored, $country, \%lookup );
                 next if $status eq 'allowed';
                 die "Cannot verify all artist credits for track $row->{id}.\n" if $status eq 'unknown';
                 my $action =
@@ -551,6 +565,13 @@ sub create($args) {
                     : 'Remove that entry from the plan and retry.';
                 die "Track $row->{id} credits an ignored artist. $action\n";
             }
+        }
+        for my $row (@rows) {
+            next unless country_excluded( $row, $args->{country_filter}, $country, \%lookup );
+            my $action = $write->{attempted_at}
+                ? 'Inspect the incomplete playlist and its saved operation.'
+                : 'Remove that entry from the plan and retry.';
+            die "Track $row->{id} credits an artist associated with Poland. $action\n";
         }
         guard_write( $write, $payload );
         checkpoint( $path, $plan );

@@ -89,7 +89,10 @@ case $subcommand in
             "$ignore" "$output" "$pages" '1:seed playlist:'
         ) ;;
     features) specs+=( '--playlist[Read features for a whole playlist]' '1:track ID or playlist:' ) ;;
-    ignore) specs+=( "$ignore" ) ;;
+    ignore)
+        specs+=( "$ignore"
+            '--exclude-polish-artists[Save an exclusion for artists associated with Poland]'
+            '--no-exclude-polish-artists[Clear the saved Poland exclusion]' ) ;;
     import-plan) specs+=( '1:plan file:_files -g "*.json"' ) ;;
     login) specs+=( '--client-id=[Use this TIDAL application ID]:client ID:' ) ;;
     resolve) specs+=( "$output" "$pages" "$ignore" '1:suggestion file:_files -g "*.json"' ) ;;

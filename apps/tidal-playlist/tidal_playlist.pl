@@ -10,6 +10,7 @@ use Tidal::Client qw(json state_dir lock_state login legacy_digest save progress
 use Tidal::Catalog
     qw(owned_playlists favorite_tracks playlist_id playlist_tracks track_details effective_features track_seed);
 use Tidal::IgnoredArtists qw(ignored_artists);
+use Tidal::ArtistCountries qw(exclude_polish_artists polish_artist_filter);
 use Tidal::Genres         qw(genre_names);
 use Tidal::Playlist       qw(resolve discover create append delete_playlist import_plan);
 
@@ -20,7 +21,7 @@ my %commands = (
         ['input'], 'output=s', 'pages=i', 'ignore=s@'
     ],
     create    => [ 'Create an unlisted playlist from a plan', ['plan'], 'yes', 'ignore=s@' ],
-    ignore    => [ 'List or save artists excluded from generated playlists', [], 'ignore=s@' ],
+    ignore    => [ 'List or save artist exclusions for generated playlists', [], 'ignore=s@', 'exclude-polish-artists!' ],
     playlists => [ 'List your owned playlists',                              [] ],
     favorites => [ 'Read your favorite tracks',                              [] ],
     features  => [ 'Read BPM, key and mood data', ['target'], 'playlist' ],
@@ -72,6 +73,10 @@ sub usage( $command = undef ) {
 
     for my $option (@options) {
         my ( $flag, $value ) = split /=/, $option;
+        if ( $flag =~ s/!\z// ) {
+            say "  --$flag / --no-$flag";
+            next;
+        }
         say "  --$flag" . ( defined $value ? ' VALUE' : '' );
     }
 
@@ -205,9 +210,14 @@ sub notify( $title, @lines ) {
 sub command( $name, $args ) {
     if ( $name =~ /\A(?:discover|resolve|create|ignore)\z/ ) {
         $args->{ignored_artists} = ignored_artists( @{ $args->{ignore} // [] } );
-        return { ignored_artists =>
-                [ map { $args->{ignored_artists}{$_} } sort keys %{ $args->{ignored_artists} } ] }
-            if $name eq 'ignore';
+        if ( $name eq 'ignore' ) {
+            return {
+                ignored_artists =>
+                    [ map { $args->{ignored_artists}{$_} } sort keys %{ $args->{ignored_artists} } ],
+                exclude_polish_artists => exclude_polish_artists( $args->{'exclude-polish-artists'} ),
+            };
+        }
+        $args->{country_filter} = polish_artist_filter();
     }
 
     return login( $args->{'client-id'} // 'OJ1xYPEKAPDjLC7r' ) if $name eq 'login';

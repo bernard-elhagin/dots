@@ -11,6 +11,7 @@ use Tidal::Catalog        qw(album_seeds artist_match track_rows track_seed sear
 use Tidal::IgnoredArtists qw(ignored_artists);
 use Tidal::Playlist       qw(create append delete_playlist discover resolve);
 use Tidal::Audio          ();
+use Tidal::ArtistCountries qw(exclude_polish_artists polish_artist_filter);
 
 local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
 no warnings 'redefine';
@@ -36,6 +37,44 @@ sub catalog_doc(@rows) {
 
     return { data => \@data, included => \@included };
 }
+
+subtest 'saved country exclusion checks guest credits and permits ambiguous matches' => sub {
+    local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
+    ok( !defined scalar polish_artist_filter(), 'off until saved' );
+    is( exclude_polish_artists(1), 1 );
+    my $mbid = '11111111-2222-3333-4444-555555555555';
+    my $guest = { name => 'Guest', artist => { id => $mbid, name => 'Guest', country => 'PL' } };
+    local *Tidal::ArtistCountries::musicbrainz = sub ( $path, %params ) {
+        unlike( $path, qr{\Aartist/}, 'embedded country avoids a separate artist request' );
+        my @credits = ($guest);
+        push @credits, { %$guest, artist => { %{ $guest->{artist} }, id => '22222222-2222-3333-4444-555555555555' } }
+            if $path eq 'isrc/GBABC0100002';
+        return { recordings => [ { 'artist-credit' => \@credits } ] };
+    };
+    my $filter = polish_artist_filter();
+    my $row = {
+        isrc => 'GBABC0100001', artists => [ 'Main Artist', 'Guest' ],
+        artist_ids => [ '1', '2' ], artist_credits_complete => 1,
+    };
+    ok( $filter->($row), 'guest with a verified country excludes the track' );
+    ok( !$filter->({ %$row, isrc => 'GBABC0100002', artist_ids => [ '3', '4' ] }),
+        'ambiguous recording credit remains eligible' );
+    local *Tidal::ArtistCountries::musicbrainz = sub {
+        fail('cached country should skip the artist lookup');
+        return {};
+    };
+    ok( polish_artist_filter()->({ %$row, isrc => undef }), 'confirmed country is cached across runs' );
+    my $path = "$ENV{XDG_STATE_HOME}/old-plan.json";
+    save( $path, {
+        name => 'Older playlist', country => 'GB', write => { create_key => uuid() },
+        entries => [ { selected => { %$row, id => '99', isrc => undef } } ],
+    } );
+    local *Tidal::Playlist::api = sub { fail('create must not attempt writes'); die "Unexpected write\n" };
+    eval { create( { plan => $path, yes => 1, country_filter => polish_artist_filter() } ) };
+    like( $@, qr/Track 99 credits an artist associated with Poland/, 'old plans are checked before create' );
+    is( exclude_polish_artists(0), 0 );
+    ok( !defined scalar polish_artist_filter(), 'can clear the saved exclusion' );
+};
 
 subtest 'genre discovery resolves curated seeds and records their provenance' => sub {
     local *Tidal::Genres::track_details = sub { return };
