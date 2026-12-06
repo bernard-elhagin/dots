@@ -66,3 +66,5 @@ if [[ -r "$HOME/Development/Projects/kafka-zsh-completions/kafka.plugin.zsh" ]];
 fi
 
 export GIT_DISCOVERY_ACROSS_FILESYSTEM=1
+
+export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:+$FZF_DEFAULT_OPTS }--color=hl:#ff0000:bold,hl+:#87ffff"

@@ -30,10 +30,93 @@ for dependency in python3; do
     }
 done
 
+# Both the picker and --list use the same launch history and decay rate.
+launch_history() {
+    python3 - "$@" 3<&0 <<'PYTHON'
+import fcntl
+import json
+import math
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+
+state = pathlib.Path(os.environ.get('XDG_STATE_HOME') or pathlib.Path.home() / '.local/state')
+directory = state / 'steam-launcher'
+path = directory / 'launch-counts.json'
+half_life = 30 * 86400
+
+
+def scores(now):
+    try:
+        with path.open() as source:
+            legacy_time = os.fstat(source.fileno()).st_mtime
+            history = json.load(source)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(history, dict):
+        raise ValueError('Expected launch history by app ID')
+    result = {}
+    for appid, entry in history.items():
+        # Old launch counts have no dates. Use the last history update as their baseline.
+        if type(entry) is int:
+            score, stamp = entry, legacy_time
+        elif isinstance(entry, dict):
+            score, stamp = entry.get('score'), entry.get('updated')
+        else:
+            raise ValueError('Invalid launch history entry')
+        if any(type(n) not in (int, float) or not math.isfinite(n) or n < 0 for n in (score, stamp)):
+            raise ValueError('Invalid launch score or timestamp')
+        result[appid] = score * 0.5 ** (max(0, now - stamp) / half_life)
+    return result
+
+
+if sys.argv[1] == 'rank':
+    try:
+        weights = scores(time.time())
+    except (OSError, ValueError) as exc:
+        print(f'Could not read launch history: {exc}', file=sys.stderr)
+        weights = {}
+    with os.fdopen(3) as rows:
+        games = [line.rstrip('\n').split('\t', 1) for line in rows]
+    for appid, name in sorted(games, key=lambda g: (-weights.get(g[0], 0), g[1].casefold(), g[0])):
+        print(f'{appid}\t{name}')
+    sys.exit(0)
+
+appid = sys.argv[2]
+subprocess.Popen(
+    ["steam", "steam://rungameid/" + appid],
+    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    start_new_session=True,
+)
+try:
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / 'history.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        now = time.time()
+        weights = scores(now)
+        weights[appid] = weights.get(appid, 0) + 1
+        updated = {key: {'score': value, 'updated': now} for key, value in weights.items()}
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', dir=directory, delete=False) as output:
+                temporary = pathlib.Path(output.name)
+                json.dump(updated, output)
+                output.write('\n')
+            temporary.replace(path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+except (OSError, ValueError) as exc:
+    print(f'Game launch requested, but history could not be updated: {exc}', file=sys.stderr)
+PYTHON
+}
+
 # Read Steam's local metadata; no API key, network request, or credentials needed.
 games="$(python3 - <<'PY'
 import os
-import json
 import pathlib
 import re
 import sys
@@ -105,23 +188,7 @@ for library in sorted(libraries):
         except (OSError, ValueError, StopIteration, KeyError, TypeError) as exc:
             print(f'Skipping {manifest.name}: {exc}', file=sys.stderr)
 
-state = pathlib.Path(os.environ.get('XDG_STATE_HOME') or home / '.local/state')
-history_path = state / 'steam-launcher/launch-counts.json'
-try:
-    history = json.loads(history_path.read_text())
-    if not isinstance(history, dict) or any(
-        not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in history.values()
-    ):
-        raise ValueError('Expected nonnegative launch counts')
-except FileNotFoundError:
-    history = {}
-except (OSError, ValueError) as exc:
-    print(f'Could not read launch history: {exc}', file=sys.stderr)
-    history = {}
-
-for appid, name in sorted(games.items(), key=lambda pair: (
-    -history.get(pair[0], 0), pair[1].casefold(), pair[0]
-)):
+for appid, name in games.items():
     print(f'{appid}\t{name}')
 PY
 )"
@@ -130,6 +197,8 @@ if [[ -z "$games" ]]; then
     printf 'No installed Steam games found in your Steam libraries.\n' >&2
     exit 1
 fi
+
+games="$(launch_history rank <<< "$games")"
 
 if [[ "${1:-}" == --list ]]; then
     printf '%s\n' "$games"
@@ -145,7 +214,7 @@ done
 
 if selection="$(printf '%s\n' "$games" | fzf --no-multi --delimiter=$'\t' \
     --with-nth=2.. --tiebreak=index --query="$*" --prompt='Steam > ' \
-    --header='Frequent first, then A–Z | Enter: launch on workspace 3 | Esc: cancel' --height=100% --layout=reverse)"; then
+    --header='Frecency first, then A–Z | Enter: launch on workspace 3 | Esc: cancel' --height=100% --layout=reverse)"; then
     [[ -n "$selection" ]] || exit 0
 else
     result=$?
@@ -171,52 +240,4 @@ if ! workspace_result="$(hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })' 2>&1
     exit 1
 fi
 printf 'Launching %s...\n' "${selection#*$'\t'}"
-# Steam must survive this temporary terminal closing, even on a cold start.
-python3 - "$appid" <<'PY'
-import subprocess
-import sys
-import fcntl
-import json
-import os
-import pathlib
-import tempfile
-
-subprocess.Popen(
-    ["steam", "steam://rungameid/" + sys.argv[1]],
-    stdin=subprocess.DEVNULL,
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL,
-    start_new_session=True,
-)
-
-# Count successful launch requests, not picker openings or cancelled selections.
-# Lock the read/modify/write and replace atomically for overlapping launchers.
-state = pathlib.Path(os.environ.get('XDG_STATE_HOME') or pathlib.Path.home() / '.local/state')
-directory = state / 'steam-launcher'
-try:
-    directory.mkdir(parents=True, exist_ok=True)
-    with (directory / 'history.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        path = directory / 'launch-counts.json'
-        try:
-            history = json.loads(path.read_text())
-            if not isinstance(history, dict) or any(
-                not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in history.values()
-            ):
-                raise ValueError('Expected nonnegative launch counts')
-        except FileNotFoundError:
-            history = {}
-        history[sys.argv[1]] = history.get(sys.argv[1], 0) + 1
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode='w', dir=directory, delete=False) as output:
-                temporary = pathlib.Path(output.name)
-                json.dump(history, output)
-                output.write('\n')
-            temporary.replace(path)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
-except (OSError, ValueError) as exc:
-    print(f'Game launch requested, but history could not be updated: {exc}', file=sys.stderr)
-PY
+launch_history launch "$appid"

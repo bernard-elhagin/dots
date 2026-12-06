@@ -453,5 +453,11 @@ hl.window_rule({
     workspace = workspace.music,
 })
 
+hl.window_rule({
+    name = "strawberry-music-workspace",
+    match = { class = "^(org\\.strawberrymusicplayer\\.)?[Ss]trawberry$" },
+    workspace = workspace.music,
+})
+
 -- HyprMod managed settings
 require("hyprland-gui")
