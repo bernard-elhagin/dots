@@ -18,9 +18,9 @@ my %commands = (
     login   => [ 'Authorize through a local callback', [], 'client-id=s' ],
     resolve => [
         'Match artist/title suggestions and save a plan',
-        ['input'], 'output=s', 'pages=i', 'ignore=s@'
+        ['input'], 'output=s', 'pages=i', 'ignore=s@', 'exclude-owned-playlists'
     ],
-    create    => [ 'Create an unlisted playlist from a plan', ['plan'], 'yes', 'ignore=s@' ],
+    create    => [ 'Create an unlisted playlist from a plan', ['plan'], 'yes', 'ignore=s@', 'exclude-owned-playlists' ],
     ignore    => [ 'List or save artist exclusions for generated playlists', [], 'ignore=s@', 'exclude-polish-artists!' ],
     playlists => [ 'List your owned playlists',                              [] ],
     favorites => [ 'Read your favorite tracks',                              [] ],
@@ -48,7 +48,7 @@ my %commands = (
         'scale=s',                         'mood=s@',
         'name=s',                          'count=i',
         'seed-limit=i',                    'pages=i',
-        'max-per-artist=i',                'exclude-playlist=s@',
+        'max-per-artist=i',                'exclude-playlist=s@', 'exclude-owned-playlists',
         'allow-previous',                  'output=s',
         'ignore=s@'
     ],

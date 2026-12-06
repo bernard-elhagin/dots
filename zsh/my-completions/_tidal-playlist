@@ -55,6 +55,10 @@ case $subcommand in
     *) return 1 ;;
 esac
 
+if [[ $subcommand == (discover|resolve|create) ]]; then
+    specs+=( '--exclude-owned-playlists[Exclude recordings already in any playlist you own]' )
+fi
+
 local output='--output=[Save results to this path]:output file:_files'
 local pages='--pages=[Limit pages searched]:page count:'
 local yes='--yes[Apply the playlist change]'

@@ -160,12 +160,12 @@ sub favorite_artist_ids() {
     return @ids;
 }
 
-sub playlist_tracks( $id, $country ) {
+sub playlist_tracks( $id, $country, $allow_mixed = 0 ) {
     return collection_rows(
         catalog_relation(
             '/playlists/' . escape($id) . '/relationships/items',
             $country, 'items.artists'
-        )
+        ), $allow_mixed
     );
 }
 

@@ -10,7 +10,7 @@ use Tidal::Client
     qw(api pages data_list load save digest legacy_digest state_dir escape query uuid progress http_status);
 use Tidal::Catalog
     qw(normalize identities track_rows album_seeds artist_match artist_seeds favorite_tracks favorite_artist_ids
-    playlist_id playlist_tracks search matches_features track_seed track_details);
+    playlist_id owned_playlists playlist_tracks search matches_features track_seed track_details);
 use Tidal::Covers         qw(cover_candidates);
 use Tidal::Genres         qw(genre_seeds);
 use Tidal::IgnoredArtists qw(ignored_track);
@@ -43,6 +43,7 @@ sub new_plan( $args, $name, $entries, $description = '' ) {
         name        => $name,
         description => $description,
         entries     => $entries,
+        ( $args->{'exclude-owned-playlists'} ? ( exclude_owned_playlists => JSON::PP::true ) : () ),
         country     => $args->{country},
         write       => new_write()
     };
@@ -136,6 +137,22 @@ sub country_excluded( $row, $filter, $country, $lookup ) {
     return $credited && $filter->($credited);
 }
 
+sub playlist_exclusions( $args, $skip_id = undef ) {
+    my $country = $args->{country};
+    my @ids = map { playlist_id( $_, $country ) } @{ $args->{'exclude-playlist'} // [] };
+    if ( $args->{'exclude-owned-playlists'} ) {
+        push @ids, map { $_->{id} } owned_playlists($country);
+    }
+    my %keys;
+    for my $id ( uniq @ids ) {
+        next if defined($skip_id) && $id eq $skip_id;
+        for my $row ( playlist_tracks( $id, $country, 1 ) ) {
+            $keys{$_} = 1 for identities($row);
+        }
+    }
+    return %keys;
+}
+
 sub resolve($args) {
     my $source = load( $args->{input} );
     my $tracks = $source->{tracks};
@@ -156,12 +173,18 @@ sub resolve($args) {
     my $ignored = $args->{ignored_artists} // {};
     my $country = $args->{country};
 
+    my %existing = playlist_exclusions($args);
+    my $skipped_existing = 0;
     for my $track (@$tracks) {
         if ( ignored_track( $track, $ignored ) ) {
             ++$skipped;
             next;
         }
         my ( $selected, $candidates ) = search( $track, $country, $args->{pages} );
+        if ( $selected && grep { $existing{$_} } identities($selected) ) {
+            ++$skipped_existing;
+            next;
+        }
         my $status = $selected
             ? artist_credit_status( $selected, $ignored, $country, \%credit_lookup )
             : 'unknown';
@@ -173,6 +196,7 @@ sub resolve($args) {
         $selected = undef if $status eq 'unknown' || grep { $seen{$_} } identities($selected);
         my @review_candidates;
         for my $candidate (@$candidates) {
+            next if grep { $existing{$_} } identities($candidate);
             next unless artist_credit_status( $candidate, $ignored, $country, \%credit_lookup ) eq 'allowed';
             push @review_candidates, $candidate;
             last if @review_candidates == 20;
@@ -187,6 +211,7 @@ sub resolve($args) {
         save( $path, $plan );
         progress( ( $selected ? 'OK ' : 'REVIEW ' ) . "$track->{artist} — $track->{title}" );
     }
+    die "All suggested tracks were excluded.\n" if $skipped_existing && !@{ $plan->{entries} };
     die "All suggested tracks credit excluded artists.\n" unless @{ $plan->{entries} };
     $plan->{expected_tracks}     = scalar @{ $plan->{entries} };
     $plan->{resolution_complete} = JSON::PP::true;
@@ -196,6 +221,7 @@ sub resolve($args) {
     return {
         plan            => $path,
         review          => $review  // 0,
+        skipped_existing => $skipped_existing,
         skipped_ignored => $skipped // 0,
         created         => JSON::PP::false
     };
@@ -322,10 +348,8 @@ sub discover($args) {
 
     my @excluded = @seeds;
     push @excluded, @favorites if $exclude_favorites && ( $source // '' ) ne 'favorites';
-    for my $playlist ( @{ $args->{'exclude-playlist'} } ) {
-        push @excluded, playlist_tracks( playlist_id( $playlist, $country ), $country );
-    }
     my %seen = $args->{'allow-previous'} ? () : recommended_keys();
+    %seen = ( %seen, playlist_exclusions( $args, $source ) );
     for my $row (@excluded) {
         $seen{$_} = 1 for identities($row);
     }
@@ -554,6 +578,16 @@ sub create($args) {
         my $ignored = $args->{ignored_artists} // {};
         my $country = $plan->{country} // 'GB';
         my %lookup;
+        if ( $args->{'exclude-owned-playlists'} || $plan->{exclude_owned_playlists} ) {
+            my %existing = playlist_exclusions(
+                { country => $country, 'exclude-owned-playlists' => 1 }, $write->{playlist_id}
+            );
+            for my $row (@rows) {
+                die "Track $row->{id} already exists in another owned playlist. Review before publishing.\n"
+                    if grep { $existing{$_} } identities($row);
+            }
+            $plan->{exclude_owned_playlists} = JSON::PP::true;
+        }
         if ( keys %$ignored ) {
             for my $row (@rows) {
                 my $status = artist_credit_status( $row, $ignored, $country, \%lookup );

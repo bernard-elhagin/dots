@@ -521,6 +521,34 @@ subtest 'unavailable favorites do not consume successful seed slots' => sub {
     is_deeply( $result->{tracks}[0]{seeds}, ['playable'] );
 };
 
+subtest 'owned playlist exclusions survive allow-previous and are rechecked before publishing' => sub {
+    local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
+    local *Tidal::Playlist::playlist_id = sub { return $_[0] };
+    local *Tidal::Playlist::owned_playlists = sub { return map { +{ id => $_ } } qw(seed other) };
+    my @reads;
+    my @other = ( [ 'old', 'Other Act', 'Old Title', 'shared-isrc' ] );
+    local *Tidal::Playlist::playlist_tracks = sub {
+        my ($id) = @_;
+        push @reads, $id;
+        return track_rows( catalog_doc( $id eq 'seed' ? [ 'seed1', 'Seed Act', 'Seed', '' ] : @other ) );
+    };
+    local *Tidal::Client::api = sub {
+        return catalog_doc( [ 'reissue', 'New Credit', 'Other Title', 'shared-isrc' ],
+            [ 'new', 'New Act', 'New Track', 'new-isrc' ] );
+    };
+    my $result = discover({
+        source => 'seed', name => 'Test', country => 'GB', count => 1, pages => 1,
+        'seed-limit' => 1, mood => [], 'exclude-owned-playlists' => 1,
+        'exclude-playlist' => ['other'], 'allow-previous' => 1
+    });
+    is_deeply( \@reads, [qw(seed other)], 'reads overlapping playlists once' );
+    is( $result->{tracks}[0]{id}, 'new', 'excludes another edition by ISRC' );
+    push @other, [ 'new', 'New Act', 'New Track', 'new-isrc' ];
+    local *Tidal::Playlist::api = sub { die "Unexpected write" };
+    eval { create({ plan => $result->{plan}, yes => 1 }) };
+    like( $@, qr/already exists in another owned playlist/, 'checks saved policy again before writing' );
+};
+
 subtest 'unfamiliar artists excludes favorites, known credits, and previous recommendations' => sub {
     local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
     save( state_dir() . '/records/old.json', { tracks => [ { id => 'previous' } ] } );

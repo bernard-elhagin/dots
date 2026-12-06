@@ -172,6 +172,7 @@ Useful options:
 - `--seed-limit N`: maximum representative seed tracks.
 - `--pages N`: recommendation pages per seed (default 2).
 - `--max-per-artist N`: cap per artist, including credited collaborators (default 1, or `--count` with `--track` plus `--artist`).
+- `--exclude-owned-playlists`: skip recordings in any playlist you own, matching track ID, ISRC, or normalized artist/title. Also available on `resolve` and `create`. A plan generated with this flag is checked again before publication. If a track was added elsewhere since planning, publication stops for review.
 - `--exclude-playlist NAME_OR_ID`: repeat for multiple playlists.
 - `--allow-previous`: permit earlier recommendations, keeping other exclusions.
 - `--country GB` and `--output PATH`: override catalog or plan location.
