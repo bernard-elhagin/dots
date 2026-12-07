@@ -1,0 +1,87 @@
+name: kafka-kraft-lab
+
+x-kafka-env: &kafka-env
+  CLUSTER_ID: q1Sh-9_ISVa7xUelnJtM9Q
+  KAFKA_PROCESS_ROLES: broker,controller
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093,2@kafka-2:9093,3@kafka-3:9093
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:SASL_SSL,HOST:SASL_SSL,CONTROLLER:SASL_SSL
+  KAFKA_LISTENERS: INTERNAL://:19092,HOST://:9092,CONTROLLER://:9093
+  KAFKA_SASL_ENABLED_MECHANISMS: PLAIN
+  KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL: PLAIN
+  KAFKA_SASL_MECHANISM_CONTROLLER_PROTOCOL: PLAIN
+  KAFKA_OPTS: -Djava.security.auth.login.config=/lab-security/server.jaas
+  KAFKA_SSL_KEYSTORE_TYPE: PEM
+  KAFKA_SSL_KEYSTORE_LOCATION: /lab-security/server.pem
+  KAFKA_SSL_TRUSTSTORE_TYPE: PEM
+  KAFKA_SSL_TRUSTSTORE_LOCATION: /lab-security/ca.pem
+  KAFKA_LOG_DIRS: /var/lib/kafka/data
+  KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+  KAFKA_MIN_INSYNC_REPLICAS: "2"
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "3"
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "3"
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "2"
+
+x-kafka: &kafka
+  image: apache/kafka:4.1.1
+  healthcheck:
+    test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092", "--command-config", "/lab-security/client.properties"]
+    start_period: 30s
+    interval: 30s
+    timeout: 15s
+    retries: 5
+
+services:
+  kafka-1:
+    <<: *kafka
+    ports: ["127.0.0.1:9092:9092"]
+    volumes:
+      - data-1:/var/lib/kafka/data
+      - type: bind
+        source: ./.security/kafka-1
+        target: /lab-security
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: "1"
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-1:19092,HOST://127.0.0.1:9092
+
+  kafka-2:
+    <<: *kafka
+    ports: ["127.0.0.1:9093:9092"]
+    volumes:
+      - data-2:/var/lib/kafka/data
+      - type: bind
+        source: ./.security/kafka-2
+        target: /lab-security
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: "2"
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-2:19092,HOST://127.0.0.1:9093
+
+  kafka-3:
+    <<: *kafka
+    ports: ["127.0.0.1:9094:9092"]
+    volumes:
+      - data-3:/var/lib/kafka/data
+      - type: bind
+        source: ./.security/kafka-3
+        target: /lab-security
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: "3"
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka-3:19092,HOST://127.0.0.1:9094
+
+volumes:
+  data-1:
+  data-2:
+  data-3:

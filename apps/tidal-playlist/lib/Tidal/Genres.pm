@@ -47,18 +47,23 @@ sub genre_names() { sort keys %presets }
 
 sub resolve_seed( $seed, $country, $limit ) {
     my ( $artist, $title, $id ) = @$seed;
+
     if ( defined $id ) {
         my ($track) = eval { track_details( $id, $country ) };
         my $error = $@;
+
         if ($error) {
             my $status = http_status($error);
+
             die $error unless $status == 404 || $status == 410;
         }
+
         return $track if $track && $track->{available};
     }
 
     my ($track) =
-      search( { artist => $artist, title => $title }, $country, $limit );
+        search( { artist => $artist, title => $title }, $country, $limit );
+
     return $track;
 }
 
@@ -66,36 +71,29 @@ sub genre_seeds( $value, $country, $limit ) {
     my $name = fc($value) =~ s/^[\s-]+|[\s-]+$//gr;
     $name =~ s/[\s-]+/-/g;
     my $preset = $presets{$name}
-      // die "Unknown genre '$value'. Supported genres: "
-      . join( ', ', genre_names() ) . ".\n";
+        // die "Unknown genre '$value'. Supported genres: " . join( ', ', genre_names() ) . ".\n";
 
     my ( @tracks, @missing );
     for my $seed (@$preset) {
         my ( $artist, $title ) = @$seed;
         my $track = resolve_seed( $seed, $country, $limit );
+
         if ($track) {
             push @tracks, $track;
-        }
-        else {
+        } else {
             push @missing, { artist => $artist, title => $title };
             progress("Skipping unresolved genre seed: $artist - $title");
         }
     }
-    die
-"No curated seeds for '$name' could be resolved in the $country catalog.\n"
-      unless @tracks;
+
+    die "No curated seeds for '$name' could be resolved in the $country catalog.\n"
+        unless @tracks;
 
     return (
         {
             name   => $name,
             tracks => [
-                map {
-                    {
-                        id     => $_->{id},
-                        artist => $_->{artist},
-                        title  => $_->{title}
-                    }
-                } @tracks
+                map { { id => $_->{id}, artist => $_->{artist}, title => $_->{title} } } @tracks
             ],
             unresolved => \@missing,
         },

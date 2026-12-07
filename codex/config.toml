@@ -102,5 +102,12 @@ ambient-suggestions-enabled = true
 memories = true
 hooks = true
 
+[marketplace.context-mode]
+source_type = "git"
+source = "https://github.com/mksglu/context-mode.git"
+
+[plugins."context-mode@context-mode"]
+enabled = true
+
 #[mcp_servers.cua_repl]
 #enabled = false

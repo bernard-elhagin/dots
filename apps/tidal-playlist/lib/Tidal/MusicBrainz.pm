@@ -9,8 +9,7 @@ our @EXPORT_OK = qw(musicbrainz);
 my $next_request = 0;
 
 sub musicbrainz( $path, %params ) {
-    my $url =
-      "https://musicbrainz.org/ws/2/$path?" . query( fmt => 'json', %params );
+    my $url     = "https://musicbrainz.org/ws/2/$path?" . query( fmt => 'json', %params );
     my $headers = {
         'User-Agent' => 'tidal-playlist/1.0 (personal playlist generator)',
         Accept       => 'application/json'
@@ -20,16 +19,14 @@ sub musicbrainz( $path, %params ) {
         my $delay = $next_request - clock_gettime(CLOCK_MONOTONIC);
         sleep($delay) if $delay > 0;
         $next_request = clock_gettime(CLOCK_MONOTONIC) + 1.1;
-        ( $status, $body ) =
-          Tidal::Client::transport( 'GET', $url, $headers, undef );
+        ( $status, $body ) = Tidal::Client::transport( 'GET', $url, $headers, undef );
         last if $attempt == 3 || ( $status // 0 ) !~ /\A(?:429|503)\z/;
         $next_request = clock_gettime(CLOCK_MONOTONIC) + 2**$attempt;
     }
+
     return {} if ( $status // 0 ) == 404 && $path =~ m{\Aisrc/};
-    die "MusicBrainz lookup failed"
-      . ( $status ? " (HTTP $status)" : '' )
-      . ". Try again later.\n"
-      unless ( $status // 0 ) == 200;
+    die "MusicBrainz lookup failed" . ( $status ? " (HTTP $status)" : '' ) . ". Try again later.\n"
+        unless ( $status // 0 ) == 200;
 
     return json()->decode($body);
 }

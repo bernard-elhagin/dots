@@ -29,11 +29,13 @@ sub progress($message) { say STDERR $message }
 sub read_bytes($path) {
     open my $file, '<:raw', $path or die "Cannot read $path: $!\n";
     local $/;
+
     return readline($file) // '';
 }
 
 sub load($path) {
     my $result = eval { json()->decode( read_bytes($path) ) };
+
     die "Cannot read JSON from $path: $@" if $@;
 
     return $result;
@@ -97,6 +99,7 @@ sub query(%fields) {
 sub api_path($path) {
     $path =~ s{\Ahttps://openapi\.tidal\.com(?=/)}{};
     $path =~ s{\A/v2(?=/)}{};
+
     die "Refusing invalid or off-origin TIDAL API path.\n"
         unless $path =~ m{\A/(?!/)[^\x00-\x20#\\]*\z} && $path !~ m{/\.\.};
 
@@ -116,8 +119,7 @@ sub transport( $method, $url, $headers, $body ) {
 
     # Supply credentials on stdin, not in the process argument list. Never follow redirects.
     open my $curl, '|-', 'curl', '-q', '--silent', '--max-time', '30',
-        '--proto', '=https', '--globoff', '--dump-header', "$dir/headers",
-        '--output', "$dir/body", '--config', '-'
+        '--proto', '=https', '--globoff', '--dump-header', "$dir/headers", '--output', "$dir/body", '--config', '-'
         or die "Cannot run curl: $!\n";
     local $SIG{PIPE} = 'IGNORE';
     binmode( $curl, ':raw' );
@@ -125,6 +127,7 @@ sub transport( $method, $url, $headers, $body ) {
     push @config, map { 'header = ' . curl_option("$_: $headers->{$_}") } sort keys %$headers;
     push @config, 'data-binary = ' . curl_option($body) if defined $body;
     my $sent = print {$curl} join( "\n", @config ), "\n";
+
     return unless close($curl) && $sent;
     my $header   = read_bytes("$dir/headers");
     my @statuses = $header =~ /^HTTP\/\S+\s+(\d{3})/mg;
@@ -146,6 +149,7 @@ sub retry_delay( $value, $attempt ) {
         @month_index{qw(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec)} = ( 0 .. 11 );
         my $delay =
             eval { timegm( $second, $minute, $hour, $day, $month_index{$month}, $year ) - time };
+
         return $delay > 0 ? $delay : 0 if defined $delay;
     }
 
@@ -169,9 +173,11 @@ sub request( $method, $url, $payload = undef, %options ) {
             if defined($deadline) && time + 30 >= $deadline;
 
         my ( $status, $raw, $retry_after ) = transport( $method, $url, \%headers, $body );
+
         if ( $status && $status >= 200 && $status < 300 ) {
             return {} unless length $raw;
             my $result = eval { json()->decode($raw) };
+
             die "TIDAL returned invalid JSON. Saved write keys are retained.\n" if $@;
 
             return $result;
@@ -179,8 +185,10 @@ sub request( $method, $url, $payload = undef, %options ) {
 
         if (   $retry
             && $attempt < 2
-            && ( !$status || grep { $status == $_ } qw(429 500 502 503 504) ) ) {
+            && ( !$status || grep { $status == $_ } qw(429 500 502 503 504) ) )
+        {
             my $delay = retry_delay( $retry_after, $attempt );
+
             die "TIDAL HTTP $status: Retry after $delay seconds.\n" if $delay > 30;
             sleep($delay);
             next;
@@ -192,8 +200,7 @@ sub request( $method, $url, $payload = undef, %options ) {
 
         my $detail = eval {
             join ' / ',
-                map { $_->{detail} // $_->{title} // $_->{code} // '' }
-                ( json()->decode($raw)->{errors} // [] )->@*;
+                map { $_->{detail} // $_->{title} // $_->{code} // '' } ( json()->decode($raw)->{errors} // [] )->@*;
         } // '';
 
         $detail =~ s/\Q$token\E/[redacted]/g if $token;
@@ -218,6 +225,7 @@ sub store_tokens( $response, $client, $previous = {} ) {
 
 sub access_token( $force = 0 ) {
     my $path = state_dir() . '/tokens.json';
+
     die "Run tidal-playlist login first.\n" unless -f $path;
 
     my $tokens = load($path);
@@ -257,6 +265,7 @@ sub api( $method, $path, $payload = undef, %options ) {
 
 sub pages( $path, $visit, $limit = 100, $bounded = 0 ) {
     my %seen;
+
     for ( 1 .. $limit ) {
         $path = api_path($path);
 
@@ -284,6 +293,7 @@ sub data_list($doc) {
 
 sub callback_params( $target, $state ) {
     my ( $path, $query ) = split /\?/, $target, 2;
+
     return unless $path eq '/callback' && defined $query;
 
     my %params;
@@ -292,6 +302,7 @@ sub callback_params( $target, $state ) {
         next unless defined $value;
         $value =~ tr/+/ /;
         $value =~ s/%([a-f0-9]{2})/chr(hex($1))/ige;
+
         return if exists $params{$key};
         $params{$key} = $value;
     }
@@ -324,32 +335,36 @@ sub login($client) {
     progress("Open this URL in a browser on this computer and approve access:\n$url");
     my $deadline = clock_gettime(CLOCK_MONOTONIC) + 300;
     my $result;
+
     while ( clock_gettime(CLOCK_MONOTONIC) < $deadline && !$result ) {
         next unless IO::Select->new($server)->can_read(1);
         my $connection = $server->accept or next;
         my $buffer     = '';
         my $until      = clock_gettime(CLOCK_MONOTONIC) + 2;
+
         while ( length($buffer) < 8192
             && $buffer !~ /\r?\n\r?\n/
-            && clock_gettime(CLOCK_MONOTONIC) < $until ) {
+            && clock_gettime(CLOCK_MONOTONIC) < $until )
+        {
             last unless IO::Select->new($connection)->can_read(.2);
             last unless sysread( $connection, my $part, 1024 );
             $buffer .= $part;
         }
+
         $result = callback_params( $1, $state )
             if $buffer =~ /\AGET ([^\s]+) HTTP\/1\.[01]\r?\n/;
-        my $status = $result ? '200 OK' : '400 Bad Request';
-        my $message =
-            $result ? 'Login response received. Return to your terminal.' : 'Invalid callback.';
+
+        my $status  = $result ? '200 OK'                                            : '400 Bad Request';
+        my $message = $result ? 'Login response received. Return to your terminal.' : 'Invalid callback.';
         local $SIG{PIPE} = 'IGNORE';
-        print {$connection}
-            "HTTP/1.1 $status\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\n"
+        print {$connection} "HTTP/1.1 $status\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\n"
             . 'Content-Length: '
             . length($message)
             . "\r\nConnection: close\r\n\r\n$message";
         close $connection;
     }
     close $server;
+
     die "Login timed out after five minutes. Run login again.\n" unless $result;
     die "TIDAL declined authorization. Check your app settings.\n" if $result->{error};
     store_tokens(
@@ -367,6 +382,7 @@ sub login($client) {
         ),
         $client
     );
+
     return { connected => JSON::PP::true };
 }
 

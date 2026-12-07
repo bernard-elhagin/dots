@@ -1,9 +1,9 @@
 package Tidal::Covers;
 use v5.36;
 use Exporter 'import';
-use List::Util        qw(uniq);
-use Tidal::Client     qw(pages query);
-use Tidal::Catalog    qw(track_rows);
+use List::Util         qw(uniq);
+use Tidal::Client      qw(pages query);
+use Tidal::Catalog     qw(track_rows);
 use Tidal::MusicBrainz qw(musicbrainz);
 
 our @EXPORT_OK = qw(cover_candidates);
@@ -12,8 +12,10 @@ my $isrc_pattern = qr/\A[A-Z]{2}[A-Z0-9]{3}[0-9]{7}\z/;
 
 sub cover_candidates( $seed, $country, $limit ) {
     my $seed_isrc = uc( $seed->{isrc} // '' );
+
     die "The seed track has no valid ISRC. Try another release of the song.\n"
         unless $seed_isrc =~ $isrc_pattern;
+
     my $lookup = musicbrainz( "isrc/$seed_isrc", inc => 'work-rels' );
     my ( %works, %seed_recordings );
     for my $recording ( @{ $lookup->{recordings} // [] } ) {
@@ -24,11 +26,14 @@ sub cover_candidates( $seed, $country, $limit ) {
             $works{ $rel->{work}{id} } = $rel->{work};
         }
     }
+
     die "MusicBrainz links this ISRC to no single composition. Try another release of the song.\n"
         unless keys(%works) == 1;
+
     my ($work_id) = keys %works;
     my %recordings_by_isrc;
     my $offset = 0;
+
     for ( 1 .. $limit ) {
         my $doc = musicbrainz(
             'recording',
@@ -65,8 +70,10 @@ sub cover_candidates( $seed, $country, $limit ) {
         my @ids        = keys %$recordings;
         $cover_ids{$isrc} = $ids[0] if @ids == 1 && $recordings->{ $ids[0] };
     }
+
     my @isrcs = sort keys %cover_ids;
     my @rows;
+
     while (@isrcs) {
         my @batch     = splice @isrcs, 0, 20;
         my %requested = map { $_ => 1 } @batch;

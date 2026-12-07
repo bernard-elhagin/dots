@@ -3,6 +3,7 @@
 set -euo pipefail
 
 DOTS_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 check_only=0
 desktop_only=0
 check_ok=0

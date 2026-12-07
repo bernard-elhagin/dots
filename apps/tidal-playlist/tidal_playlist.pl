@@ -61,6 +61,7 @@ sub usage( $command = undef ) {
     if ( !defined $command ) {
         say "Usage: tidal-playlist [--json] COMMAND [OPTIONS]\n";
         printf "  %-15s %s\n", $_, $commands{$_}[0] for sort keys %commands;
+        say '  --merge SOURCE DESTINATION   Merge missing recordings into DESTINATION (alias for append)';
         return;
     }
 
@@ -69,6 +70,8 @@ sub usage( $command = undef ) {
 
     say join ' ', 'Usage: tidal-playlist [--json]', $command, @names, '[OPTIONS]';
     say $description;
+    say 'Alias: tidal-playlist [--json] --merge SOURCE DESTINATION [--yes]'
+        if $command eq 'append';
 
     push @options, 'country=s' unless $without_country{$command};
 
@@ -277,6 +280,8 @@ sub main(@argv) {
     shift @argv if $machine;
 
     my $name = shift @argv;
+
+    $name = 'append' if defined($name) && $name eq '--merge';
 
     if ( defined($name) && $name =~ /\A--ignore(?:=|\z)/ ) {
         unshift @argv, $name;

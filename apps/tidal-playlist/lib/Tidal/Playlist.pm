@@ -22,11 +22,7 @@ sub plan_path( $args, $name ) {
     my $slug = fc($name) =~ s/[^a-z0-9]+/-/gr;
     $slug =~ s/^-|-$//g;
 
-    return
-          state_dir()
-        . '/plans/'
-        . ( substr( $slug, 0, 60 ) || 'playlist' ) . '-'
-        . substr( uuid(), 0, 8 ) . '.json';
+    return state_dir() . '/plans/' . ( substr( $slug, 0, 60 ) || 'playlist' ) . '-' . substr( uuid(), 0, 8 ) . '.json';
 }
 
 sub new_write() {
@@ -36,6 +32,7 @@ sub new_write() {
 sub new_plan( $args, $name, $entries, $description = '' ) {
     die "Playlist name must contain 1–250 characters.\n"
         unless defined($name) && !ref($name) && $name =~ /\S/ && length($name) <= 250;
+
     die "Description must contain at most 500 characters.\n"
         if ref($description) || length($description) > 500;
 
@@ -44,13 +41,14 @@ sub new_plan( $args, $name, $entries, $description = '' ) {
         description => $description,
         entries     => $entries,
         ( $args->{'exclude-owned-playlists'} ? ( exclude_owned_playlists => JSON::PP::true ) : () ),
-        country     => $args->{country},
-        write       => new_write()
+        country => $args->{country},
+        write   => new_write()
     };
 }
 
 sub write_key( $write, $field = 'create_key' ) {
     my $key = $write->{$field};
+
     die "Invalid saved write key.\n" unless defined($key) && $key =~ /\A[A-Za-z0-9-]{1,100}\z/;
 
     return $key;
@@ -88,7 +86,7 @@ sub recommended_keys() {
         next unless -d $path;
         opendir( my $dir, $path ) or die "Cannot read $path: $!\n";
         for my $file ( grep { /\.json\z/ } readdir($dir) ) {
-            my $doc  = load("$path/$file");
+            my $doc = load("$path/$file");
             next if ( $doc->{kind} // '' ) eq 'delete';
             my @rows = map { $_->{selected} // () } @{ $doc->{entries} // [] };
             push @rows, @{ $doc->{tracks} // [] };
@@ -108,14 +106,17 @@ sub artist_credit_status( $row, $ignored, $country, $lookup ) {
     return 'allowed' if $row->{artist_credits_complete};
 
     my $credited = catalog_credits( $row->{id}, $country, $lookup );
+
     return 'unknown' unless $credited;
     return 'ignored' if ignored_track( $credited, $ignored );
     return 'unknown' unless $credited->{artist_credits_complete};
     my %ids = map { $_ => 1 } @{ $credited->{artist_ids} };
+
     return 'unknown' if grep { !$ids{$_} } @{ $row->{artist_ids} // [] };
 
     my @fields = qw(artist artists artist_ids artist_credits_complete);
     @{$row}{@fields} = @{$credited}{@fields};
+
     return 'allowed';
 }
 
@@ -123,9 +124,11 @@ sub catalog_credits( $id, $country, $lookup ) {
     unless ( exists $lookup->{$id} ) {
         my ($credited) = eval { track_details( $id, $country ) };
         my $error = $@;
+
         die $error if $error && http_status($error) !~ /\A(?:404|410)\z/;
         $lookup->{$id} = $credited;
     }
+
     return $lookup->{$id};
 }
 
@@ -134,15 +137,18 @@ sub country_excluded( $row, $filter, $country, $lookup ) {
     return 1 if $filter->($row);
     return 0 if $row->{artist_credits_complete} && $row->{isrc};
     my $credited = catalog_credits( $row->{id}, $country, $lookup );
+
     return $credited && $filter->($credited);
 }
 
 sub playlist_exclusions( $args, $skip_id = undef ) {
     my $country = $args->{country};
-    my @ids = map { playlist_id( $_, $country ) } @{ $args->{'exclude-playlist'} // [] };
+    my @ids     = map { playlist_id( $_, $country ) } @{ $args->{'exclude-playlist'} // [] };
+
     if ( $args->{'exclude-owned-playlists'} ) {
         push @ids, map { $_->{id} } owned_playlists($country);
     }
+
     my %keys;
     for my $id ( uniq @ids ) {
         next if defined($skip_id) && $id eq $skip_id;
@@ -150,49 +156,59 @@ sub playlist_exclusions( $args, $skip_id = undef ) {
             $keys{$_} = 1 for identities($row);
         }
     }
+
     return %keys;
 }
 
 sub resolve($args) {
     my $source = load( $args->{input} );
     my $tracks = $source->{tracks};
+
     die "Supply 1–1000 tracks.\n"
         unless ref($tracks) eq 'ARRAY' && @$tracks >= 1 && @$tracks <= 1000;
     for my $track (@$tracks) {
         die "Each track needs a nonempty artist and title.\n"
             unless ref($track) eq 'HASH'
-            && !grep { !defined( $track->{$_} ) || ref( $track->{$_} ) || $track->{$_} !~ /\S/ }
-            qw(artist title);
+            && !grep { !defined( $track->{$_} ) || ref( $track->{$_} ) || $track->{$_} !~ /\S/ } qw(artist title);
     }
+
     my $plan = new_plan( $args, $source->{name}, [], $source->{description} // '' );
     $plan->{expected_tracks}     = scalar @$tracks;
     $plan->{resolution_complete} = JSON::PP::false;
     my $path = plan_path( $args, $plan->{name} );
+
     die "Output already exists. Choose another path.\n" if -e $path || -l $path;
     my ( %seen, %credit_lookup, $review, $skipped );
     my $ignored = $args->{ignored_artists} // {};
     my $country = $args->{country};
 
-    my %existing = playlist_exclusions($args);
+    my %existing         = playlist_exclusions($args);
     my $skipped_existing = 0;
     for my $track (@$tracks) {
         if ( ignored_track( $track, $ignored ) ) {
             ++$skipped;
             next;
         }
+
         my ( $selected, $candidates ) = search( $track, $country, $args->{pages} );
+
         if ( $selected && grep { $existing{$_} } identities($selected) ) {
             ++$skipped_existing;
             next;
         }
-        my $status = $selected
+
+        my $status =
+            $selected
             ? artist_credit_status( $selected, $ignored, $country, \%credit_lookup )
             : 'unknown';
+
         if ( $status eq 'ignored'
-            || ( $selected && country_excluded( $selected, $args->{country_filter}, $country, \%credit_lookup ) ) ) {
+            || ( $selected && country_excluded( $selected, $args->{country_filter}, $country, \%credit_lookup ) ) )
+        {
             ++$skipped;
             next;
         }
+
         $selected = undef if $status eq 'unknown' || grep { $seen{$_} } identities($selected);
         my @review_candidates;
         for my $candidate (@$candidates) {
@@ -201,16 +217,18 @@ sub resolve($args) {
             push @review_candidates, $candidate;
             last if @review_candidates == 20;
         }
+
         if ($selected) {
             $seen{$_} = 1 for identities($selected);
         } else {
             ++$review;
         }
-        push @{ $plan->{entries} },
-            { requested => $track, selected => $selected, candidates => \@review_candidates };
+
+        push @{ $plan->{entries} }, { requested => $track, selected => $selected, candidates => \@review_candidates };
         save( $path, $plan );
         progress( ( $selected ? 'OK ' : 'REVIEW ' ) . "$track->{artist} — $track->{title}" );
     }
+
     die "All suggested tracks were excluded.\n" if $skipped_existing && !@{ $plan->{entries} };
     die "All suggested tracks credit excluded artists.\n" unless @{ $plan->{entries} };
     $plan->{expected_tracks}     = scalar @{ $plan->{entries} };
@@ -219,11 +237,11 @@ sub resolve($args) {
     archive_plan($plan);
 
     return {
-        plan            => $path,
-        review          => $review  // 0,
+        plan             => $path,
+        review           => $review // 0,
         skipped_existing => $skipped_existing,
-        skipped_ignored => $skipped // 0,
-        created         => JSON::PP::false
+        skipped_ignored  => $skipped // 0,
+        created          => JSON::PP::false
     };
 }
 
@@ -239,7 +257,9 @@ sub similar_candidates( $args, $seeds, $seen, $credit_lookup, $artist_exclusions
             push @eligible, $seed;
         }
     }
+
     my $count = min( $args->{'seed-limit'}, scalar @eligible );
+
     # Try the evenly spaced sample first and use remaining seeds for failed slots.
     my @positions = map { int( $_ * @eligible / $count ) } 0 .. $count - 1;
     my %sampled   = map { $_ => 1 } @positions;
@@ -255,22 +275,20 @@ sub similar_candidates( $args, $seeds, $seen, $credit_lookup, $artist_exclusions
             . query( countryCode => $country, include => 'similarTracks.artists' );
         my @rows;
         my $ok = eval {
-            pages(
-                $path,
-                sub ($doc) { push @rows, track_rows( $doc, $artist_id ) },
-                $args->{pages},
-                1
-            );
+            pages( $path, sub ($doc) { push @rows, track_rows( $doc, $artist_id ) }, $args->{pages}, 1 );
             1;
         };
+
         unless ($ok) {
             my $error  = $@;
             my $status = http_status($error);
+
             die $error unless $status == 404 || $status == 410;
             push @unavailable, $seed->{id};
             progress("Skipping unavailable seed: $seed->{id}");
             next;
         }
+
         my $rank = 0;
         for my $row (@rows) {
             ++$rank;
@@ -294,12 +312,15 @@ sub discover($args) {
     my $country = $args->{country};
     my $ignored = $args->{ignored_artists} // {};
     my ( $source, $album, $artist, $track, $genre, $output_artist, @seeds );
+
     if ( defined( $args->{track} ) || defined( $args->{covers} ) ) {
         if ( defined $args->{artist} ) {
             $output_artist = artist_match( $args->{artist}, $country );
+
             die "$output_artist->{name} is on your saved ignore list.\n"
                 if ignored_track( { artist => $output_artist->{name} }, $ignored );
         }
+
         $track = track_seed( $args->{track} // $args->{covers}, $country, $args->{pages} );
         @seeds = ($track);
     } elsif ( defined $args->{artist} ) {
@@ -321,22 +342,26 @@ sub discover($args) {
         $source = playlist_id( $args->{source}, $country );
         @seeds  = playlist_tracks( $source, $country );
     }
+
     die "Seed source is empty.\n" unless @seeds;
 
     my $exclude_favorites = $args->{'exclude-favorites'} || $args->{'unfamiliar-artists'};
-    my $prefer_familiar = $args->{'familiar-artists'};
+    my $prefer_familiar   = $args->{'familiar-artists'};
     my @favorites;
+
     if ( $exclude_favorites || $prefer_familiar ) {
         @favorites = ( $source // '' ) eq 'favorites' ? @seeds : favorite_tracks();
     }
 
     my %preferred_artists;
+
     if ($prefer_familiar) {
         $preferred_artists{$_} = 1 for favorite_artist_ids();
         $preferred_artists{$_} = 1 for map { @{ $_->{artist_ids} // [] } } @favorites;
     }
 
     my %artist_exclusions = %$ignored;
+
     if ( $args->{'unfamiliar-artists'} ) {
         for my $row ( @seeds, @favorites ) {
             for my $artist ( @{ $row->{artists} // [] }, $row->{artist} ) {
@@ -353,7 +378,9 @@ sub discover($args) {
     for my $row (@excluded) {
         $seen{$_} = 1 for identities($row);
     }
+
     my ( $work, $pool, $unavailable, %credit_lookup );
+
     if ( defined $args->{covers} ) {
         my ( $composition, $rows ) = cover_candidates( $track, $country, $args->{pages} );
         $work        = $composition;
@@ -367,27 +394,30 @@ sub discover($args) {
                 { %$row, score => 0, seeds => [ $track->{id} ], seed_position => 0 };
         }
     } else {
-        ( $pool, $unavailable ) = similar_candidates( $args, \@seeds, \%seen, \%credit_lookup,
-            \%artist_exclusions,
+        ( $pool, $unavailable ) = similar_candidates( $args, \@seeds, \%seen, \%credit_lookup, \%artist_exclusions,
             $output_artist ? $output_artist->{id} : undef );
     }
+
     my $max_per_artist = $args->{'max-per-artist'} // ( $output_artist ? $args->{count} : 1 );
     my %preference;
+
     if (%preferred_artists) {
         for my $row ( values %$pool ) {
             $preference{ $row->{id} } = 1
                 if grep { $preferred_artists{$_} } @{ $row->{artist_ids} // [] };
         }
     }
+
     my ( @selected, %artist_counts );
     for my $row (
         sort {
                    ( $preference{ $b->{id} } // 0 ) <=> ( $preference{ $a->{id} } // 0 )
-                || $b->{score}      <=> $a->{score}
-                || $b->{popularity} <=> $a->{popularity}
-                || $a->{id}         cmp $b->{id}
+                || $b->{score}                      <=> $a->{score}
+                || $b->{popularity}                 <=> $a->{popularity}
+                || $a->{id}                         cmp $b->{id}
         } values %$pool
-    ) {
+        )
+    {
         my @keys = identities($row);
         push @keys, 'musicbrainz:' . $row->{musicbrainz_recording_id} if $work;
         my @names = uniq map { normalize($_) } @{ $row->{artists} };
@@ -399,20 +429,19 @@ sub discover($args) {
         ++$artist_counts{$_} for @names;
         last if @selected == $args->{count};
     }
-    die
-        "No eligible covers found in the $country TIDAL catalog. Try more pages or relax the filters.\n"
+
+    die "No eligible covers found in the $country TIDAL catalog. Try more pages or relax the filters.\n"
         if $work && !@selected;
-    die
-        "No eligible recommendations credited to $output_artist->{name}. Try more pages or a different seed track.\n"
+
+    die "No eligible recommendations credited to $output_artist->{name}. Try more pages or a different seed track.\n"
         if $output_artist && !@selected;
-    die 'Only '
-        . scalar(@selected)
-        . " candidates meet the constraints. Request fewer tracks or expand seeds/pages.\n"
+
+    die 'Only ' . scalar(@selected) . " candidates meet the constraints. Request fewer tracks or expand seeds/pages.\n"
         if !$work && !$output_artist && @selected < $args->{count};
     @selected =
-        sort { $a->{seed_position} <=> $b->{seed_position} || $b->{score} <=> $a->{score} }
-        @selected
+        sort { $a->{seed_position} <=> $b->{seed_position} || $b->{score} <=> $a->{score} } @selected
         unless $work;
+
     my @entries = map {
         {
             requested      => { artist => $_->{artist}, title => $_->{title} },
@@ -434,6 +463,7 @@ sub discover($args) {
         if $args->{'unfamiliar-artists'};
     $description .= ' Favors followed artists and artists credited on favorite tracks.'
         if $prefer_familiar;
+
     my $plan = new_plan( $args, $args->{name}, \@entries, $description );
     $plan->{unavailable_seeds} = $unavailable;
     $plan->{musicbrainz_work}  = { map { $_ => $work->{$_} } qw(id title) } if $work;
@@ -450,7 +480,9 @@ sub discover($args) {
     } else {
         $plan->{source_playlist} = $source;
     }
+
     my $path = plan_path( $args, $args->{name} );
+
     die "Output already exists. Choose another path.\n" if -e $path || -l $path;
     save( $path, $plan );
     archive_plan($plan);
@@ -466,15 +498,18 @@ sub discover($args) {
 sub checked_entries($plan) {
     die "Resolution was interrupted. Finish resolving before creating a playlist.\n"
         if exists( $plan->{resolution_complete} ) && !$plan->{resolution_complete};
+
     my @entries = @{ $plan->{entries} // [] };
+
     die "Resolve every track first. Review candidates or remove unresolved entries.\n"
         if !@entries || grep { !$_->{selected} } @entries;
+
     my @rows = map { $_->{selected} } @entries;
     my %ids;
+
     die "Plan must contain 1–1000 distinct track IDs.\n"
         if @rows > 1000
-        || grep { !defined( $_->{id} ) || ref( $_->{id} ) || $_->{id} eq '' || $ids{ $_->{id} }++ }
-        @rows;
+        || grep { !defined( $_->{id} ) || ref( $_->{id} ) || $_->{id} eq '' || $ids{ $_->{id} }++ } @rows;
 
     return @rows;
 }
@@ -482,6 +517,7 @@ sub checked_entries($plan) {
 sub fingerprint( $write, $payload ) {
     return legacy_digest($payload)
         if !defined( $write->{fingerprint_format} ) && $write->{fingerprint};
+
     die "Unsupported write fingerprint format.\n"
         if defined( $write->{fingerprint_format} )
         && $write->{fingerprint_format} ne 'perl-json-v1';
@@ -491,10 +527,12 @@ sub fingerprint( $write, $payload ) {
 
 sub check_fingerprint( $write, $payload ) {
     my $expected = fingerprint( $write, $payload );
+
     if ( $write->{fingerprint} && $write->{fingerprint} ne $expected ) {
         die
-            "Saved legacy write fingerprint does not match. Inspect the saved operation and playlist in TIDAL before retrying.\n"
+"Saved legacy write fingerprint does not match. Inspect the saved operation and playlist in TIDAL before retrying.\n"
             unless defined $write->{fingerprint_format};
+
         die "Plan changed after a write attempt. Restore it before retrying.\n";
     }
 
@@ -503,6 +541,7 @@ sub check_fingerprint( $write, $payload ) {
 
 sub guard_write( $write, $payload ) {
     my $expected = check_fingerprint( $write, $payload );
+
     die "Write recovery window expired. Inspect TIDAL before starting another operation.\n"
         if defined( $write->{attempted_at} ) && time - $write->{attempted_at} > 3500;
     $write->{fingerprint_format} = 'perl-json-v1' unless $write->{fingerprint};
@@ -516,24 +555,29 @@ sub same_order( $actual, $expected ) {
 
 sub verify_order( $id, $expected, $country ) {
     my @actual = map { $_->{id} } playlist_tracks( $id, $country );
+
     die "Saved playlist differs from the expected order. Inspect before retrying.\n"
         unless same_order( \@actual, $expected );
 }
 
 sub add_batches( $id, $rows, $write, $path, $document, $expected = undef ) {
     $write->{batches} //= {};
+
     for ( my $offset = $write->{added} // 0 ; $offset < @$rows ; $offset += 50 ) {
         my @ids = map { "$_->{id}" } @$rows[ $offset .. min( $offset + 49, $#$rows ) ];
+
         if ($expected) {
             my $prefix_length = @$expected - @$rows + $offset;
-            my @prefix = @$expected[ 0 .. $prefix_length - 1 ];
-            my @actual = map { $_->{id} } playlist_tracks( $id, $document->{country} );
+            my @prefix        = @$expected[ 0 .. $prefix_length - 1 ];
+            my @actual        = map { $_->{id} } playlist_tracks( $id, $document->{country} );
+
             # A saved key and the exact next prefix also cover a lost acknowledgement.
             if ( $write->{batches}{$offset} && same_order( \@actual, [ @prefix, @ids ] ) ) {
                 $write->{added} = $offset + @ids;
                 checkpoint( $path, $document );
                 next;
             }
+
             die "Destination playlist changed since the append was saved. Inspect before retrying.\n"
                 unless same_order( \@actual, \@prefix );
         }
@@ -546,6 +590,7 @@ sub add_batches( $id, $rows, $write, $path, $document, $expected = undef ) {
             deadline => $write->{attempted_at} + 3500
         );
         my @ack = map { "$_->{id}" } data_list($result);
+
         die "TIDAL did not acknowledge the full batch in order. Inspect the saved operation.\n"
             if @ack != @ids || grep { $ack[$_] ne $ids[$_] } 0 .. $#ids;
         $write->{added} = $offset + @ids;
@@ -557,6 +602,7 @@ sub create($args) {
     my $path = $args->{plan};
     my $plan = load($path);
     my @rows = checked_entries($plan);
+
     die "Review the plan, then pass --yes to create the playlist.\n" unless $args->{yes};
     my $payload = {
         name        => $plan->{name},
@@ -564,51 +610,61 @@ sub create($args) {
         ids         => [ map { "$_->{id}" } @rows ]
     };
     my $archive = archive_path($plan);
+
     if ( -f $archive ) {
         my $durable = load($archive);
+
         if ( $durable->{write}{attempted_at} ) {
             check_fingerprint( $durable->{write}, $payload );
             $plan = $durable;
             @rows = checked_entries($plan);
         }
     }
+
     my $write = $plan->{write};
     check_fingerprint( $write, $payload );
+
     unless ( $write->{complete} ) {
         my $ignored = $args->{ignored_artists} // {};
-        my $country = $plan->{country} // 'GB';
+        my $country = $plan->{country}         // 'GB';
         my %lookup;
+
         if ( $args->{'exclude-owned-playlists'} || $plan->{exclude_owned_playlists} ) {
-            my %existing = playlist_exclusions(
-                { country => $country, 'exclude-owned-playlists' => 1 }, $write->{playlist_id}
-            );
+            my %existing =
+                playlist_exclusions( { country => $country, 'exclude-owned-playlists' => 1 }, $write->{playlist_id} );
             for my $row (@rows) {
                 die "Track $row->{id} already exists in another owned playlist. Review before publishing.\n"
                     if grep { $existing{$_} } identities($row);
             }
             $plan->{exclude_owned_playlists} = JSON::PP::true;
         }
+
         if ( keys %$ignored ) {
             for my $row (@rows) {
                 my $status = artist_credit_status( $row, $ignored, $country, \%lookup );
                 next if $status eq 'allowed';
+
                 die "Cannot verify all artist credits for track $row->{id}.\n" if $status eq 'unknown';
                 my $action =
                     $write->{attempted_at}
                     ? 'Inspect the incomplete playlist and its saved operation.'
                     : 'Remove that entry from the plan and retry.';
+
                 die "Track $row->{id} credits an ignored artist. $action\n";
             }
         }
         for my $row (@rows) {
             next unless country_excluded( $row, $args->{country_filter}, $country, \%lookup );
-            my $action = $write->{attempted_at}
+            my $action =
+                $write->{attempted_at}
                 ? 'Inspect the incomplete playlist and its saved operation.'
                 : 'Remove that entry from the plan and retry.';
+
             die "Track $row->{id} credits an artist associated with Poland. $action\n";
         }
         guard_write( $write, $payload );
         checkpoint( $path, $plan );
+
         unless ( $write->{playlist_id} ) {
             my $result = api(
                 'POST',
@@ -626,6 +682,7 @@ sub create($args) {
                 key      => write_key($write),
                 deadline => $write->{attempted_at} + 3500
             );
+
             die "TIDAL did not return a playlist ID.\n" unless $result->{data}{id};
             $write->{playlist_id} = "$result->{data}{id}";
             checkpoint( $path, $plan );
@@ -653,17 +710,20 @@ sub create($args) {
 sub append($args) {
     my $country = $args->{country};
     my ( $operation, $path );
+
     if ( $args->{resume} ) {
         $path      = $args->{resume};
         $operation = load($path);
+
         die "Not an append operation record.\n" unless ( $operation->{kind} // '' ) eq 'append';
     } else {
         die "Specify source and destination, or --resume OPERATION.json.\n"
             unless ( $args->{source} || $args->{track} ) && $args->{destination};
-        my $track = $args->{track};
-        my $source = $track ? "track:$track->{id}" : playlist_id( $args->{source}, $country );
-        my $destination = playlist_id( $args->{destination}, $country );
-        my @before      = playlist_tracks( $destination, $country );
+
+        my $track         = $args->{track};
+        my $source        = $track ? "track:$track->{id}" : playlist_id( $args->{source}, $country );
+        my $destination   = playlist_id( $args->{destination}, $country );
+        my @before        = playlist_tracks( $destination, $country );
         my @source_tracks = $track ? ($track) : playlist_tracks( $source, $country );
         my ( %seen, @additions );
         for my $row (@before) {
@@ -675,8 +735,10 @@ sub append($args) {
             push @additions, $row;
             $seen{$_} = 1 for @keys;
         }
+
         return { destination => $destination, append => \@additions, write => JSON::PP::false }
             unless $args->{yes};
+
         return { playlist => $destination, appended => 0 } if $track && !@additions;
         $operation = {
             kind        => 'append',
@@ -689,9 +751,11 @@ sub append($args) {
         };
         $path = state_dir() . '/operations/append-' . write_key( $operation->{write} ) . '.json';
     }
+
     die "Pass --yes to resume the append operation.\n" unless $args->{yes};
     my $write   = $operation->{write};
     my %payload = map { $_ => $operation->{$_} } qw(source destination country before tracks);
+
     unless ( $write->{complete} ) {
         guard_write( $write, \%payload );
         save( $path, $operation );
@@ -713,7 +777,7 @@ sub append($args) {
 
 sub remove_current($args) {
     my $playlist = playlist_id( $args->{destination}, $args->{country} );
-    my $track = $args->{current_track};
+    my $track    = $args->{current_track};
     my $endpoint = '/playlists/' . escape($playlist) . '/relationships/items';
     my $entry;
     pages(
@@ -726,21 +790,28 @@ sub remove_current($args) {
         }
     );
     my $result = { playlist => $playlist, track => $track, present => $entry ? 1 : 0, removed => 0 };
+
     return $result unless $entry && $args->{yes};
     my $item_id = $entry->{meta}{itemId};
+
     die "TIDAL did not identify the playlist entry.\n" unless defined($item_id) && length($item_id);
-    api( 'DELETE', $endpoint,
+    api(
+        'DELETE', $endpoint,
         { data => [ { type => 'tracks', id => "$track->{id}", meta => { itemId => $item_id } } ] },
-        key => uuid() );
+        key => uuid()
+    );
     $result->{removed} = 1;
+
     return $result;
 }
 
 sub delete_playlist($args) {
     my ( $operation, $path );
+
     if ( $args->{resume} ) {
         $path      = $args->{resume};
         $operation = load($path);
+
         die "Not a delete operation record.\n" unless ( $operation->{kind} // '' ) eq 'delete';
     } else {
         die "Specify a playlist, or --resume OPERATION.json.\n" unless $args->{playlist};
@@ -748,6 +819,7 @@ sub delete_playlist($args) {
         my $metadata = api( 'GET', '/playlists/' . escape($pid) );
         my $name     = $metadata->{data}{attributes}{name};
         my @tracks   = playlist_tracks( $pid, $args->{country} );
+
         return {
             delete => $pid,
             name   => $name,
@@ -764,24 +836,23 @@ sub delete_playlist($args) {
         };
         $path = state_dir() . '/operations/delete-' . write_key( $operation->{write} ) . '.json';
     }
+
     die "Pass --yes to resume deletion.\n" unless $args->{yes};
     my $write   = $operation->{write};
     my %payload = map { $_ => $operation->{$_} } qw(playlist_id name tracks);
+
     unless ( $write->{complete} ) {
         guard_write( $write, \%payload );
         save( $path, $operation );
         progress("Deletion backup/recovery record: $path");
         my $endpoint = '/playlists/' . escape( $operation->{playlist_id} );
-        eval {
-            api(
-                'DELETE', $endpoint, undef,
-                key      => write_key($write),
-                deadline => $write->{attempted_at} + 3500
-            );
-        };
+        eval { api( 'DELETE', $endpoint, undef, key => write_key($write),
+                deadline => $write->{attempted_at} + 3500 ); };
+
         die $@ if $@ && http_status($@) != 404;
         my $visible = eval { api( 'GET', $endpoint ); 1 };
-        die $@ if $@ && http_status($@) != 404;
+
+        die $@                                                                          if $@ && http_status($@) != 404;
         die "Playlist remains visible. Retry the saved deletion operation to verify.\n" if $visible;
         $write->{complete} = JSON::PP::true;
         save( $path, $operation );
@@ -799,8 +870,10 @@ sub import_plan($args) {
     my $plan = load( $args->{plan} );
     checked_entries($plan);
     my $destination = archive_path($plan);
+
     if ( -f $destination ) {
         my $existing = load($destination);
+
         die "A newer durable operation already exists. Refusing to replace its recovery state.\n"
             if $existing->{write}{attempted_at} && digest($existing) ne digest($plan);
     }

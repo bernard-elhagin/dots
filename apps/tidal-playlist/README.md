@@ -88,6 +88,10 @@ require an ID/URL rather than guessing.
 ./bin/tidal-playlist delete 'Cooked — Second Helping' --yes
 ```
 
+Use `tidal-playlist --merge SOURCE DESTINATION` to preview a merge, then add
+`--yes` to apply it. This is an alias for `append`. The source is preserved,
+and existing duplicates in the destination are left in place.
+
 `append` and `delete` **preview by default**; `--yes` performs the operation.
 Append skips existing IDs, ISRCs, and artist/base-title duplicates (including
 remastered editions), both against the destination and within the source. It

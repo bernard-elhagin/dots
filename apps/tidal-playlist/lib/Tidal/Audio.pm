@@ -24,6 +24,7 @@ sub fft_tables() {
         push @reversed, $reverse;
         push @window,   .5 - .5 * cos( 2 * $pi * $index / ( FFT_SIZE - 1 ) );
         my $bit = FFT_SIZE >> 1;
+
         while ( $bit && ( $reverse & $bit ) ) {
             $reverse ^= $bit;
             $bit >>= 1;
@@ -45,16 +46,18 @@ sub spectrum( $samples, $offset, $mean, $reversed, $cosine, $sine, $window ) {
             ( $samples->[ $offset + $index ] - $mean ) * $window->[$index];
     }
     @imaginary = (0) x FFT_SIZE;
+
     for ( my $span = 2 ; $span <= FFT_SIZE ; $span *= 2 ) {
         my $half = $span / 2;
         my $step = FFT_SIZE / $span;
+
         for ( my $base = 0 ; $base < FFT_SIZE ; $base += $span ) {
             for my $index ( 0 .. $half - 1 ) {
                 my $left  = $base + $index;
                 my $right = $left + $half;
                 my $angle = $index * $step;
-                my $r = $real[$right] * $cosine->[$angle] - $imaginary[$right] * $sine->[$angle];
-                my $i = $real[$right] * $sine->[$angle] + $imaginary[$right] * $cosine->[$angle];
+                my $r     = $real[$right] * $cosine->[$angle] - $imaginary[$right] * $sine->[$angle];
+                my $i     = $real[$right] * $sine->[$angle] + $imaginary[$right] * $cosine->[$angle];
                 $real[$right]      = $real[$left] - $r;
                 $imaginary[$right] = $imaginary[$left] - $i;
                 $real[$left]      += $r;
@@ -82,8 +85,10 @@ sub correlation( $left, $right ) {
 
 sub measurements($samples) {
     my $length = @$samples;
+
     die "Provide at least five seconds of finite audio.\n"
         if $length < SAMPLE_RATE * 5 || grep { !isfinite($_) } @$samples;
+
     my $mean    = sum(@$samples) / $length;
     my $squares = 0;
     $squares += ( $_ - $mean )**2 for @$samples;
@@ -96,6 +101,7 @@ sub measurements($samples) {
         source           => 'local_audio',
         seconds_analyzed => round_to( $length / SAMPLE_RATE, 2 )
     };
+
     if ( $rms < 1e-6 ) {
         return {
             %$result,
@@ -105,10 +111,12 @@ sub measurements($samples) {
             note            => 'Audio is silent; no musical estimates.'
         };
     }
+
     my @tables = fft_tables();
     my @energy = (0) x ( FFT_SIZE / 2 + 1 );
     my ( @previous, @flux );
     my ( $total,    $weighted ) = ( 0, 0 );
+
     for ( my $offset = 0 ; $offset + FFT_SIZE <= $length ; $offset += HOP ) {
         my @amplitudes = spectrum( $samples, $offset, $mean, @tables );
         my $change     = 0;
@@ -121,31 +129,36 @@ sub measurements($samples) {
             $change += max( 0, $value - $previous[$bin] ) if defined $previous[$bin];
             $previous[$bin] = $value;
         }
+
         push @flux, $change / @amplitudes if $offset;
     }
+
     my @sorted     = sort { $a <=> $b } @flux;
     my $percentile = .95 * $#sorted;
     my $lower      = int($percentile);
     my $flux_mean  = sum(@flux) / @flux;
     my $prominence =
-        ( $sorted[$lower] + ( $percentile - $lower ) * ( $sorted[ $lower + 1 ] - $sorted[$lower] ) )
-        / max( $flux_mean, 1e-12 );
+        ( $sorted[$lower] + ( $percentile - $lower ) * ( $sorted[ $lower + 1 ] - $sorted[$lower] ) ) /
+        max( $flux_mean, 1e-12 );
     $_ -= $flux_mean for @flux;
     my $baseline = sum( map { $_ * $_ } @flux ) / @flux;
     my $strength = 0;
 
     if ( $baseline > 1e-12 && $prominence >= 2.5 ) {
         my ( $best, $best_lag ) = ( -1e30, 0 );
-        for my $lag ( round_to( 60 * SAMPLE_RATE / ( HOP * 200 ), 0 )
-            .. round_to( 60 * SAMPLE_RATE / ( HOP * 50 ), 0 ) ) {
+        for my $lag (
+            round_to( 60 * SAMPLE_RATE / ( HOP * 200 ), 0 ) .. round_to( 60 * SAMPLE_RATE / ( HOP * 50 ), 0 ) )
+        {
             my $cross = 0;
             $cross += $flux[$_] * $flux[ $_ + $lag ] for 0 .. $#flux - $lag;
             $cross /= @flux - $lag;
             ( $best, $best_lag ) = ( $cross, $lag ) if $cross > $best;
         }
+
         $strength = min( 1, max( 0, $best / $baseline ) );
         $result->{bpm} = round_to( 60 * SAMPLE_RATE / ( HOP * $best_lag ), 1 ) if $strength >= .08;
     }
+
     my @chroma = (0) x 12;
     for my $bin ( 1 .. $#energy ) {
         my $frequency = $bin * SAMPLE_RATE / FFT_SIZE;
@@ -153,6 +166,7 @@ sub measurements($samples) {
         my $pitch = round_to( 69 + 12 * log( $frequency / 440 ) / log(2), 0 ) % 12;
         $chroma[$pitch] += $energy[$bin];
     }
+
     my @scores;
     for my $scale ( 'MAJOR', 'MINOR' ) {
         my $profile = $scale eq 'MAJOR' ? \@major : \@minor;
@@ -180,13 +194,14 @@ sub measurements($samples) {
         key_margin           => round_to( $margin,     3 ),
         spectral_centroid_hz => round_to( $centroid,   0 ),
         note                 =>
-            'Estimated tempo/key; half/double tempo is possible. Mood labels describe tempo/brightness heuristics, not emotions.'
+'Estimated tempo/key; half/double tempo is possible. Mood labels describe tempo/brightness heuristics, not emotions.'
     };
 }
 
 sub analyze_file( $filename, $seconds ) {
     $filename =~ s{\A~(?=/)}{$ENV{HOME}};
     my $path = realpath($filename);
+
     die "Audio input must be a local file.\n"  unless defined($path) && -f $path;
     die "Analyze between 5 and 300 seconds.\n" unless $seconds >= 5  && $seconds <= 300;
     open my $audio, '-|', 'timeout', '120', 'ffmpeg', '-nostdin', '-v', 'error',

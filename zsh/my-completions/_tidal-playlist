@@ -3,7 +3,7 @@
 local -a words=( "${words[@]}" )
 local CURRENT=$CURRENT
 local -a subcommands global_options specs
-global_options=( '--help:Show help' '-h:Show help' '--ignore:Save ignored artists' )
+global_options=( '--help:Show help' '-h:Show help' '--ignore:Save ignored artists' '--merge:Merge missing recordings into a destination playlist' )
 
 if (( CURRENT > 2 )) && [[ $words[2] == --json ]]; then
     shift words
@@ -45,6 +45,7 @@ if [[ $words[2] == --ignore || $words[2] == --ignore=* ]]; then
 fi
 
 local subcommand=$words[2]
+[[ $subcommand == --merge ]] && subcommand=append
 shift words
 (( --CURRENT ))
 specs=( '(-h --help)'{-h,--help}'[Show help]' )
