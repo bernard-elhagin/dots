@@ -1,6 +1,7 @@
 model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 [tui]
+status_line_provider = { server = "dots-statusline", tool = "statusline" }
 screen_reader_detection_done = true
 status_line = ["model-with-reasoning", "current-dir", "run-state", "five-hour-limit", "weekly-limit", "used-tokens", "total-input-tokens", "total-output-tokens"]
 status_line_use_colors = true
@@ -88,6 +89,10 @@ NODE_REPL_TRUSTED_SERVICES = '{"browser":"/home/bertold/.codex/plugins/cache/ope
 CODEX_CLI_PATH = "/usr/lib/chatgpt/resources/codex"
 NODE_REPL_LAZY_TRUSTED_WORKER = "0"
 
+[mcp_servers.dots-statusline]
+command = "python3"
+args = ["-u", "/home/bertold/dots/codex/statusline.py"]
+
 [mcp_servers.arduino-lab]
 command = "/home/bertold/.local/bin/arduino-lab"
 
@@ -99,6 +104,7 @@ conversationDetailMode = "STEPS_COMMANDS"
 ambient-suggestions-enabled = true
 
 [features]
+tui_extensions_statusline = true
 memories = true
 hooks = true
 

@@ -28,8 +28,12 @@ otherwise. Give CLI instructions rather than GUI navigation by default.
 
 ## Response line wrapping
 
-Wrap prose at approximately 120 characters per line for readability in the CLI.
-Keep commands, code, URLs, and other copy-sensitive content intact.
+Hard-wrap all user-facing prose at 120 characters per line or fewer. Insert actual newline characters.
+Apply this to progress updates, final answers, block quotes, and list items, including continuation lines.
+Before sending, check for overlong lines and wrap them at word boundaries. Never rely on terminal soft wrapping.
+
+Keep copy-sensitive content such as commands, code, URLs, and file paths intact. If one of these would push a
+line past 120 characters, move it to its own line. Only that line may exceed the limit.
 
 ## Teaching
 

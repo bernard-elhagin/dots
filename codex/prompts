@@ -1,0 +1,8 @@
+Handoff prompt for shrinking context
+------------------------------------
+
+Write a handoff for a fresh Codex session. Include
+the goal, constraints, decisions and their reasons,
+changed files, commands run and their results, and
+the next unresolved step. Mark anything you inferred
+or haven't verified. Keep it under one page.
