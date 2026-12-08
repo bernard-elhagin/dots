@@ -1,0 +1,35 @@
+#!/bin/bash
+set -eu
+cd "$CODEX_HOME"
+cache=plugins/cache/context-mode/context-mode/2.2.11
+market=.tmp/marketplaces/context-mode/.agents/plugins
+case "$*" in
+    'plugin marketplace add mksglu/context-mode')
+        mkdir -p "$market"
+        touch "$market/marketplace.json"
+        cat >> config.toml <<'EOF'
+[marketplaces.context-mode]
+source_type = "git"
+source = "https://github.com/mksglu/context-mode.git"
+EOF
+        ;;
+    'plugin add context-mode@context-mode')
+        mkdir -p "$cache"
+        cat > "$cache/cli.mjs" <<'EOF'
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+assert.deepEqual(process.argv.slice(2), ['setup', '--agents', 'codex', '--yes']);
+const file = process.env.CODEX_HOME + '/config.toml';
+const hook = '[hooks.state."context-mode@context-mode:fixture"]';
+if (!fs.readFileSync(file, 'utf8').includes(hook)) fs.appendFileSync(file, hook + '\ntrusted_hash = "fixture"\n');
+EOF
+        ;;
+    'plugin list --json --marketplace context-mode')
+        if [[ -f "$cache/cli.mjs" ]]; then
+            echo '{"installed":[{"pluginId":"context-mode@context-mode","enabled":true,"installed":true,"version":"2.2.11"}]}'
+        else
+            echo '{"installed":[]}'
+        fi
+        ;;
+    *) exit 2 ;;
+esac

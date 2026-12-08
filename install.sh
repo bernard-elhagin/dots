@@ -151,6 +151,40 @@ copy_repo_config() {
     install -m 600 -- "$source" "$destination"
 }
 
+install_codex_context_mode() {
+    local config="$HOME/.codex/config.toml"
+    local probe="$DOTS_DIR/codex/context-mode-config.py"
+    local missing installed version tool
+
+    if (( check_only )); then
+        missing=$(python3 "$probe" check "$config")
+        for tool in codex node jq; do
+            if ! command -v "$tool" >/dev/null; then
+                missing="${missing:+$missing, }$tool"
+            fi
+        done
+        if [[ -n "$missing" ]]; then
+            report_check MISSING 'Codex context-mode' "$missing"
+        else
+            report_check OK 'Codex context-mode' 'marketplace, plugin files, enablement and hook trust present'
+        fi
+        return
+    fi
+
+    if ! python3 "$probe" marketplace "$config"; then
+        codex plugin marketplace add mksglu/context-mode
+    fi
+    local version_filter='.installed[] | select(.pluginId == "context-mode@context-mode" and .installed and .enabled) | .version'
+    installed=$(codex plugin list --json --marketplace context-mode)
+    version=$(jq -r "$version_filter" <<< "$installed")
+    if [[ -z "$version" || ! -f "$CODEX_HOME/plugins/cache/context-mode/context-mode/$version/cli.mjs" ]]; then
+        codex plugin add context-mode@context-mode
+        installed=$(codex plugin list --json --marketplace context-mode)
+        version=$(jq -er "$version_filter" <<< "$installed")
+    fi
+    node "$HOME/.codex/plugins/cache/context-mode/context-mode/$version/cli.mjs" setup --agents codex --yes
+}
+
 install_tmux() {
     local destination="$HOME/.tmux"
     local plugins=""
@@ -274,7 +308,15 @@ link_repo_path zsh .zsh
 install_tmux
 
 # Application configurations
-copy_repo_config codex/config.toml .codex/config.toml
+if [[ -f "$HOME/.codex/config.toml" && ! -L "$HOME/.codex/config.toml" ]] &&
+    python3 "$DOTS_DIR/codex/context-mode-config.py" matches "$HOME/.codex/config.toml" "$DOTS_DIR/codex/config.toml"; then
+    if (( check_only )); then
+        report_check OK "$HOME/.codex/config.toml" 'matches managed Codex settings'
+    fi
+else
+    copy_repo_config codex/config.toml .codex/config.toml
+fi
+CODEX_HOME="$HOME/.codex" install_codex_context_mode
 link_repo_path bin/tidal-playlist .local/bin/tidal-playlist
 link_repo_path codex/skills/desktop-troubleshooting .codex/skills/desktop-troubleshooting
 link_repo_path codex/skills/shell-scripting .codex/skills/shell-scripting

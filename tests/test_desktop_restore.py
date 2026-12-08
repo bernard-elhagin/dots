@@ -34,6 +34,10 @@ class DesktopRestoreTests(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home / '.config'),
                         XDG_DATA_HOME=str(self.home / '.local/share'), XDG_STATE_HOME=str(self.home / '.local/state'))
 
+        # Rehearse the external Codex commands offline, including their config writes.
+        tools = self.repo / 'tests/fixtures/context-mode'
+        self.env['PATH'] = str(tools) + os.pathsep + self.env['PATH']
+
     def run_command(self, *args, **kwargs):
         return subprocess.run(args, cwd=self.repo, env=self.env, text=True, capture_output=True, check=True, **kwargs)
 
@@ -82,6 +86,13 @@ class DesktopRestoreTests(unittest.TestCase):
         result = self.run_command('bash', 'install.sh', '--check')
         self.assertIn('0 need attention, 1 skipped', result.stdout)
         self.assertIn('copy matches', result.stdout)
+
+    def test_missing_context_mode_check_leaves_files_untouched(self):
+        result = subprocess.run(['bash', 'install.sh', '--check'], cwd=self.repo, env=self.env,
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Codex context-mode (marketplace, plugin files, plugin enablement, hook trust', result.stdout)
+        self.assertFalse((self.home / '.codex').exists())
 
     def test_installer_check_reports_drift_without_making_changes(self):
         self.run_command('bash', 'install.sh')

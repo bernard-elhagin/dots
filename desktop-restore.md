@@ -45,6 +45,12 @@ current window placement should replace the saved layout.
    `all` installs every profile. See packages.md for selectable profiles. Package
    and AUR review prompts remain enabled. The Tabular submodule mapping now
    points to its upstream repository and recorded commit.
+   A full install restores the context-mode marketplace and Codex plugin, then
+   runs the plugin’s bundled setup command to trust its hooks. The first
+   installation needs network access. Run `./install.sh --check` for an
+   offline presence check or `$context-mode:ctx-doctor` inside Codex for a
+   live diagnostic.
+
 3. Preview and then apply service enablement as your regular user:
 
    ```sh
