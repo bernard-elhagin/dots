@@ -130,6 +130,10 @@ to append, and `--notify` to show the outcome with the track title and artist.
 ```
 
 This creates a **local plan only**. Review it, then run `create PLAN.json --yes`.
+
+Use `tidal-playlist create PLAN.json --yes --open` to open the published playlist in
+the running TIDAL Hi-Fi Flatpak window. If the window is unavailable, the command
+still returns the saved playlist link and prints a message to stderr.
 Discovery samples evenly across the source tracks (12 seeds by default),
 queries TIDAL's similar-track recommendations, scores repeated recommendations,
 and limits artist repetition. It excludes seed tracks, explicit excluded
@@ -223,7 +227,21 @@ credits, recording IDs, or regional catalog availability are limited.
 `--pages` controls how many MusicBrainz recording pages to check, with up
 to 100 recordings per page. Discovery exclusions and audio filters also apply.
 
-## Ignoring artists
+## Playlist exclusion rules
+
+Edit [ignore.json](ignore.json) beside `tidal_playlist.pl` to version-control
+rules for discovery, resolution, and publication.
+
+```json
+{
+  "artists": ["Artist One", "Artist Two"],
+  "artist_countries": ["PL"]
+}
+```
+
+Use artist names in `artists` and two-letter country codes in `artist_countries`.
+An empty array disables that criterion. A track is excluded when any credited
+artist matches either list.
 
 ```bash
 ./bin/tidal-playlist --ignore "Artist One" --ignore "Artist Two"
@@ -243,20 +261,13 @@ To save a country exclusion for future `discover`, `resolve`, and `create` runs:
 ./bin/tidal-playlist ignore --no-exclude-polish-artists
 ```
 
-The first command enables the exclusion and the second disables it. It applies
-to any credited artist, including guests, when MusicBrainz identifies Poland as
-their main associated country. The tool matches the artist credit on the same
-recording by ISRC and caches confirmed country matches by TIDAL artist ID.
-Unknown or ambiguous matches remain eligible. The setting is stored locally
-in `artist-country-policy.json` in the TIDAL state directory.
+The first command adds `PL` and the second removes it. The tool uses
+MusicBrainz's main associated country for each credited artist, matches credits
+on the same recording by ISRC, and caches confirmed matches by TIDAL artist ID.
+Unknown or ambiguous matches remain eligible.
 
-`create` stops before issuing playlist writes if any track credits an ignored
-artist or its full credits cannot be verified.
-
-The list lives in `$XDG_STATE_HOME/tidal-playlist/ignored-artists.json`,
-defaulting to `~/.local/state/tidal-playlist/ignored-artists.json`. To remove a
-name, delete it from that JSON array while the tool is idle. Saved preferences
-apply to the Perl launcher.
+`create` stops before issuing playlist writes if a track matches an exclusion
+or if a name rule is active and the track's full artist credits cannot be verified.
 
 ## Favorites and audio features
 

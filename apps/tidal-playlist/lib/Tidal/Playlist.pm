@@ -660,7 +660,7 @@ sub create($args) {
                 ? 'Inspect the incomplete playlist and its saved operation.'
                 : 'Remove that entry from the plan and retry.';
 
-            die "Track $row->{id} credits an artist associated with Poland. $action\n";
+            die "Track $row->{id} credits an artist associated with an excluded country. $action\n";
         }
         guard_write( $write, $payload );
         checkpoint( $path, $plan );

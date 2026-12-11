@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 
 
-METRIC_TEXT_COLOR = "#B80000"
-METRIC_BRACKET_COLOR = "#C00000"
+METRIC_TEXT_COLOR = "#63A8F8"
+METRIC_BRACKET_COLOR = "#6BB0FF"
 URI = "ui://dots-statusline/footer"
 TOOL = {
     "name": "statusline",

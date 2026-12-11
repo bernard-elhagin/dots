@@ -8,10 +8,10 @@ use lib "$Bin/../lib";
 use Time::HiRes           qw(time);
 use Tidal::Client         qw(save load legacy_digest state_dir uuid);
 use Tidal::Catalog        qw(album_seeds artist_match track_rows track_seed search);
-use Tidal::IgnoredArtists qw(ignored_artists);
+use Tidal::IgnoredArtists qw(ignore_policy);
 use Tidal::Playlist       qw(create append delete_playlist discover resolve);
 use Tidal::Audio          ();
-use Tidal::ArtistCountries qw(exclude_polish_artists polish_artist_filter);
+use Tidal::ArtistCountries qw(artist_country_filter);
 
 local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
 no warnings 'redefine';
@@ -40,8 +40,12 @@ sub catalog_doc(@rows) {
 
 subtest 'saved country exclusion checks guest credits and permits ambiguous matches' => sub {
     local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
-    ok( !defined scalar polish_artist_filter(), 'off until saved' );
-    is( exclude_polish_artists(1), 1 );
+    my $ignore_path = "$ENV{XDG_STATE_HOME}/ignore.json";
+    my ( undef, $countries ) = ignore_policy( $ignore_path, undef );
+    ok( !defined scalar artist_country_filter($countries), 'off until saved' );
+    save( $ignore_path, { artists => ['Ignored Act'], artist_countries => ['DE'] } );
+    ( undef, $countries ) = ignore_policy( $ignore_path, 1 );
+    is_deeply( $countries, { DE => 1, PL => 1 }, 'adding Poland preserves other countries' );
     my $mbid = '11111111-2222-3333-4444-555555555555';
     my $guest = { name => 'Guest', artist => { id => $mbid, name => 'Guest', country => 'PL' } };
     local *Tidal::ArtistCountries::musicbrainz = sub ( $path, %params ) {
@@ -51,7 +55,7 @@ subtest 'saved country exclusion checks guest credits and permits ambiguous matc
             if $path eq 'isrc/GBABC0100002';
         return { recordings => [ { 'artist-credit' => \@credits } ] };
     };
-    my $filter = polish_artist_filter();
+    my $filter = artist_country_filter($countries);
     my $row = {
         isrc => 'GBABC0100001', artists => [ 'Main Artist', 'Guest' ],
         artist_ids => [ '1', '2' ], artist_credits_complete => 1,
@@ -63,17 +67,19 @@ subtest 'saved country exclusion checks guest credits and permits ambiguous matc
         fail('cached country should skip the artist lookup');
         return {};
     };
-    ok( polish_artist_filter()->({ %$row, isrc => undef }), 'confirmed country is cached across runs' );
+    ok( artist_country_filter($countries)->({ %$row, isrc => undef }), 'confirmed country is cached across runs' );
     my $path = "$ENV{XDG_STATE_HOME}/old-plan.json";
     save( $path, {
         name => 'Older playlist', country => 'GB', write => { create_key => uuid() },
         entries => [ { selected => { %$row, id => '99', isrc => undef } } ],
     } );
     local *Tidal::Playlist::api = sub { fail('create must not attempt writes'); die "Unexpected write\n" };
-    eval { create( { plan => $path, yes => 1, country_filter => polish_artist_filter() } ) };
-    like( $@, qr/Track 99 credits an artist associated with Poland/, 'old plans are checked before create' );
-    is( exclude_polish_artists(0), 0 );
-    ok( !defined scalar polish_artist_filter(), 'can clear the saved exclusion' );
+    eval { create( { plan => $path, yes => 1, country_filter => artist_country_filter($countries) } ) };
+    like( $@, qr/Track 99 credits an artist associated with an excluded country/, 'old plans are checked before create' );
+    my ( $artists, $remaining_countries ) = ignore_policy( $ignore_path, 0 );
+    is_deeply( [ values %$artists ], ['Ignored Act'], 'country toggle preserves artist names' );
+    is_deeply( $remaining_countries, { DE => 1 }, 'disabling Poland preserves other countries' );
+    ok( !artist_country_filter($remaining_countries)->({ %$row, isrc => undef }), 'cached Poland is eligible again' );
 };
 
 subtest 'genre discovery resolves curated seeds and records their provenance' => sub {
@@ -385,10 +391,13 @@ subtest 'album discovery resolves the release and excludes unsampled album track
 
 subtest 'saved ignored artists exclude collaborators and guard older plans before writes' => sub {
     local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
-    ignored_artists('Ignored Act');
-    my $ignored = ignored_artists( ' ignored act ', 'Other Act' );
+    my $ignore_path = "$ENV{XDG_STATE_HOME}/ignore.json";
+    ignore_policy( $ignore_path, 1, 'Ignored Act' );
+    my ($ignored) = ignore_policy( $ignore_path, undef, ' ignored act ', 'Other Act' );
     is_deeply( [ sort values %$ignored ], [ 'Ignored Act', 'Other Act' ] );
-    is_deeply( ignored_artists(), $ignored, 'names are reused without supplying flags again' );
+    my ( $saved, $countries ) = ignore_policy( $ignore_path, undef );
+    is_deeply( $saved, $ignored, 'names are reused without supplying flags again' );
+    is_deeply( $countries, { PL => 1 }, 'artist changes preserve country rules' );
 
     my ( $input, $output ) = map { "$ENV{XDG_STATE_HOME}/$_.json" } qw(input output);
     save(

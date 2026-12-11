@@ -9,8 +9,8 @@ use POSIX         qw(isfinite);
 use Tidal::Client qw(json state_dir lock_state login legacy_digest save progress);
 use Tidal::Catalog
     qw(owned_playlists favorite_tracks playlist_id playlist_tracks track_details effective_features track_seed);
-use Tidal::IgnoredArtists qw(ignored_artists);
-use Tidal::ArtistCountries qw(exclude_polish_artists polish_artist_filter);
+use Tidal::IgnoredArtists qw(ignore_policy);
+use Tidal::ArtistCountries qw(artist_country_filter);
 use Tidal::Genres         qw(genre_names);
 use Tidal::Playlist       qw(resolve discover create append remove_current delete_playlist import_plan);
 
@@ -20,7 +20,7 @@ my %commands = (
         'Match artist/title suggestions and save a plan',
         ['input'], 'output=s', 'pages=i', 'ignore=s@', 'exclude-owned-playlists'
     ],
-    create    => [ 'Create an unlisted playlist from a plan', ['plan'], 'yes', 'ignore=s@', 'exclude-owned-playlists' ],
+    create    => [ 'Create an unlisted playlist from a plan', ['plan'], 'yes', 'open', 'ignore=s@', 'exclude-owned-playlists' ],
     ignore    => [ 'List or save artist exclusions for generated playlists', [], 'ignore=s@', 'exclude-polish-artists!' ],
     playlists => [ 'List your owned playlists',                              [] ],
     favorites => [ 'Read your favorite tracks',                              [] ],
@@ -98,6 +98,7 @@ sub usage( $command = undef ) {
         say '--familiar-artists favors followed artists and artists credited on favorite tracks.';
     }
 
+    say '--open sends the finished playlist to a running TIDAL Hi-Fi Flatpak.' if $command eq 'create';
     say 'Repeat --ignore ARTIST to save multiple artists.' if grep { $_ eq 'ignore=s@' } @options;
 }
 
@@ -211,17 +212,40 @@ sub notify( $title, @lines ) {
     system 'notify-send', '--app-name=TIDAL', '--', encode( 'UTF-8', $title ), encode( 'UTF-8', $detail );
 }
 
+sub open_playlist($url) {
+    my $app = 'com.mastermindzh.tidal-hifi';
+    my ($path) = $url =~ m{\Ahttps://tidal\.com/(playlist/[a-zA-Z0-9-]+)\z};
+    return 'TIDAL returned an invalid playlist link.' unless defined $path;
+
+    open my $apps, '-|', 'flatpak', 'ps', '--columns=application'
+        or return "Cannot check for TIDAL Hi-Fi: $!";
+    my $running = grep { chomp; $_ eq $app } <$apps>;
+    close($apps) or return 'Could not list running Flatpak apps.';
+    return 'TIDAL Hi-Fi is not running as a Flatpak.' unless $running;
+
+    # The Flatpak launcher prints diagnostics to stdout. Keep the JSON result clean.
+    open my $launcher, '-|', 'flatpak', 'run', $app, "tidal://$path"
+        or return "Cannot open the playlist in TIDAL Hi-Fi: $!";
+    while (<$launcher>) { }
+    return 'TIDAL Hi-Fi could not open the playlist.' unless close $launcher;
+
+    return;
+}
+
 sub command( $name, $args ) {
     if ( $name =~ /\A(?:discover|resolve|create|ignore)\z/ ) {
-        $args->{ignored_artists} = ignored_artists( @{ $args->{ignore} // [] } );
+        my ( $artists, $countries ) =
+            ignore_policy( "$RealBin/ignore.json", $args->{'exclude-polish-artists'}, @{ $args->{ignore} // [] } );
+        $args->{ignored_artists} = $artists;
         if ( $name eq 'ignore' ) {
             return {
                 ignored_artists =>
                     [ map { $args->{ignored_artists}{$_} } sort keys %{ $args->{ignored_artists} } ],
-                exclude_polish_artists => exclude_polish_artists( $args->{'exclude-polish-artists'} ),
+                ignored_artist_countries => [ sort keys %$countries ],
+                exclude_polish_artists   => $countries->{PL} // 0,
             };
         }
-        $args->{country_filter} = polish_artist_filter();
+        $args->{country_filter} = artist_country_filter($countries);
     }
 
     return login( $args->{'client-id'} // 'OJ1xYPEKAPDjLC7r' ) if $name eq 'login';
@@ -347,6 +371,11 @@ sub main(@argv) {
             $title = $result->{removed} ? "Removed from $destination" : "Already absent from $destination";
         }
         notify( $title, $track_label );
+    }
+
+    if ( $args->{open} ) {
+        my $open_error = open_playlist( $result->{playlist} );
+        progress("Playlist saved. $open_error") if defined $open_error;
     }
 
     say json()->pretty( !$machine )->encode($result) =~ s/\n\z//r;

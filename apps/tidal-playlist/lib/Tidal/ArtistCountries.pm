@@ -5,24 +5,12 @@ use Unicode::Normalize qw(NFC);
 use Tidal::Client      qw(load progress save state_dir);
 use Tidal::MusicBrainz qw(musicbrainz);
 
-our @EXPORT_OK = qw(exclude_polish_artists polish_artist_filter);
-
-sub exclude_polish_artists( $setting = undef ) {
-    my $path   = state_dir() . '/artist-country-policy.json';
-    my $policy = -f $path ? load($path) : {};
-
-    if ( defined $setting ) {
-        $policy->{exclude_polish_artists} = $setting ? 1 : 0;
-        save( $path, $policy );
-    }
-
-    return $policy->{exclude_polish_artists} // 0;
-}
+our @EXPORT_OK = qw(artist_country_filter);
 
 sub artist_name($name) { fc( NFC( ( $name // '' ) =~ s/^\s+|\s+$//gr ) ) }
 
-sub polish_artist_filter() {
-    return unless exclude_polish_artists();
+sub artist_country_filter($excluded) {
+    return unless keys %$excluded;
     my $path  = state_dir() . '/artist-country-cache.json';
     my $cache = -f $path ? load($path) : {};
     my ( %recordings, %countries, $unavailable );
@@ -47,7 +35,7 @@ sub polish_artist_filter() {
             my $id = $aligned ? $ids->[$i] : undef;
 
             if ( defined $id && exists $cache->{$id} ) {
-                return 1 if $cache->{$id} eq 'PL';
+                return 1 if $excluded->{ $cache->{$id} };
                 next;
             }
             next unless $isrc =~ /\A[A-Z]{2}[A-Z0-9]{3}[0-9]{7}\z/;
@@ -82,7 +70,7 @@ sub polish_artist_filter() {
                 save( $path, $cache );
             }
 
-            return 1 if $country eq 'PL';
+            return 1 if $excluded->{$country};
         }
 
         return 0;
