@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+
+HVSC_BASE=${HVSC_BASE:-/run/media/bertold/Media/Music/HVSC/C64Music}
+export HVSC_BASE
+
+if (($# == 0)); then
+    if [[ ! -d $HVSC_BASE ]]; then
+        printf 'HVSC directory unavailable: %s\n' "$HVSC_BASE" >&2
+        exit 1
+    fi
+
+    IFS= read -r -d '' tune < <(
+        find "$HVSC_BASE" -type f -iname '*.sid' -printf '%P\0' |
+            fzf --read0 --print0 --no-multi --prompt='HVSC> '
+    ) || exit
+    set -- "$HVSC_BASE/$tune"
+fi
+
+exec sidplayfp "$@"

@@ -92,6 +92,15 @@ Use `tidal-playlist --merge SOURCE DESTINATION` to preview a merge, then add
 `--yes` to apply it. This is an alias for `append`. The source is preserved,
 and existing duplicates in the destination are left in place.
 
+Use `append --top-tracks ARTIST DESTINATION` to append directly from an artist's
+top five eligible songs by TIDAL popularity. Saved exclusions apply. Songs
+already in the destination are skipped, so fewer than five may be added.
+
+```bash
+./bin/tidal-playlist append --top-tracks 'The Black Keys' Cooked
+./bin/tidal-playlist append --top-tracks 'The Black Keys' Cooked --yes
+```
+
 `append` and `delete` **preview by default**; `--yes` performs the operation.
 Append skips existing IDs, ISRCs, and artist/base-title duplicates (including
 remastered editions), both against the destination and within the source. It
@@ -147,6 +156,17 @@ tool lists their IDs and links so you can choose. It gathers playable tracks cre
 TIDAL artist from up to 12 releases, deduplicates recordings, then uses the same
 discovery options and seed limit as playlist mode. Choose exactly one seed source:
 a playlist, `--artist`, `--album`, `--genre`, `--track`, `--covers`, or `--from-favorites`.
+
+To make a plan of up to five songs by the artist, ranked highest to lowest
+by TIDAL's catalog popularity score:
+
+```bash
+./bin/tidal-playlist discover --artist 'The Black Keys' --top-tracks
+```
+
+This mode uses the artist's catalog tracks and skips duplicate recordings and
+excluded artists or tracks. It defaults to the name `The Black Keys - Top Tracks`
+in this example. Use the same `create PLAN.json --yes` step to publish it.
 
 `--genre` supports `hip-hop`, `krautrock`, `post-punk`, and `trip-hop`. Each preset looks
 up curated seed tracks in the selected TIDAL catalog and uses their similar-track

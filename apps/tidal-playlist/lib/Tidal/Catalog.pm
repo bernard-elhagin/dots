@@ -9,7 +9,8 @@ use Tidal::Client      qw(api pages data_list escape query state_dir load legacy
 
 our @EXPORT_OK =
     qw(normalize identities track_rows album_seeds artist_match artist_seeds favorite_tracks favorite_artist_ids playlist_id
-    playlist_tracks owned_playlists search effective_features matches_features catalog_features track_details track_seed);
+    playlist_tracks owned_playlists search effective_features matches_features catalog_features track_details track_seed
+    artist_catalog_tracks);
 my $variants =
 qr/\b(live|remix(?:ed)?|mix|karaoke|tribute|instrumental|acoustic|edit|demo|radio|rerecord(?:ed|ing)?|re-record(?:ed|ing)?)\b/i;
 my $remaster = qr/\bremaster(?:ed)?\b/i;
@@ -502,6 +503,17 @@ sub artist_match( $name, $country ) {
     ($id) = keys %matches;
 
     return { id => "$id", name => $matches{$id} };
+}
+
+sub artist_catalog_tracks( $id, $country ) {
+    my @tracks;
+    my $path = '/artists/' . escape($id) . '/relationships/tracks';
+    pages(
+        "$path?" . query( countryCode => $country, include => 'tracks.artists', collapseBy => 'NONE' ),
+        sub ($doc) { push @tracks, track_rows( $doc, $id ) }
+    );
+
+    return @tracks;
 }
 
 sub artist_seeds( $name, $country ) {

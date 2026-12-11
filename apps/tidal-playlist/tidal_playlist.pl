@@ -32,14 +32,14 @@ my %commands = (
     tracks => [ 'Read all tracks in a playlist', ['playlist'] ],
     append => [
         'Append a playlist without duplicate recordings', [ 'source?', 'destination?' ],
-        'resume=s',                                       'yes'
+        'resume=s', 'yes', 'top-tracks=s'
     ],
     'remove-current' => [ 'Remove the playing track from a playlist', ['destination'], 'yes', 'notify' ],
     'append-current' => [ 'Append the track playing in TIDAL Hi-Fi', ['destination'], 'yes', 'notify' ],
     delete   => [ 'Delete a playlist and save a local backup', ['playlist?'], 'resume=s', 'yes' ],
     discover => [
         'Generate a local discovery plan', ['source?'],
-        'from-favorites',                  'artist=s',
+        'from-favorites',                  'artist=s', 'top-tracks',
         'album=s@',                        'genre=s@',
         'track=s@',                        'covers=s@',
         'exclude-favorites',               'unfamiliar-artists', 'familiar-artists',
@@ -72,6 +72,8 @@ sub usage( $command = undef ) {
     say $description;
     say 'Alias: tidal-playlist [--json] --merge SOURCE DESTINATION [--yes]'
         if $command eq 'append';
+    say 'Top tracks: tidal-playlist [--json] append --top-tracks ARTIST DESTINATION [--yes]'
+        if $command eq 'append';
 
     push @options, 'country=s' unless $without_country{$command};
 
@@ -94,6 +96,7 @@ sub usage( $command = undef ) {
         say
             'Combine --track TRACK with --artist ARTIST to return only recommendations credited to that artist.';
         say '--covers finds covers of the seed composition, up to --count tracks.';
+        say '--artist ARTIST --top-tracks plans up to five songs ranked by TIDAL popularity.';
         say '--unfamiliar-artists skips favorites and artists credited on seed or favorite tracks.';
         say '--familiar-artists favors followed artists and artists credited on favorite tracks.';
     }
@@ -104,18 +107,7 @@ sub usage( $command = undef ) {
 
 sub options( $command, @argv ) {
     my ( undef, $positionals, @flags ) = @{ $commands{$command} };
-    my %args = ( country => 'GB' );
-
-    if ( $command eq 'discover' ) {
-        %args = (
-            %args,
-            'count'            => 20,
-            'pages'            => 2,
-            'seed-limit'       => 12,
-            'mood'             => [],
-            'exclude-playlist' => []
-        );
-    }
+    my %args;
 
     $args{pages}   = 3   if $command eq 'resolve';
     $args{seconds} = 120 if $command eq 'analyze-audio';
@@ -140,10 +132,40 @@ sub options( $command, @argv ) {
 
     die "Unexpected positional arguments. Run tidal-playlist $command --help.\n" if @argv;
 
-    $args{country} = uc $args{country};
+    my $country_explicit = exists $args{country};
+    $args{country} = uc( $args{country} // 'GB' );
     $args{country} = 'GB' if $args{country} eq 'UK';
 
     die "Use a two-letter country code, e.g. GB.\n" unless $args{country} =~ /\A[A-Z]{2}\z/;
+
+    if ( $command eq 'append' && exists $args{'top-tracks'} ) {
+        die "Use append --top-tracks ARTIST DESTINATION [--yes].\n"
+            if $args{'top-tracks'} !~ /\S/ || !defined $args{source} || defined $args{destination} || defined $args{resume};
+        $args{destination} = delete $args{source};
+        $args{artist} = $args{'top-tracks'};
+        $args{'top-tracks'} = 1;
+        $args{country_explicit} = $country_explicit;
+    }
+
+    if ( $command eq 'discover' && $args{'top-tracks'} ) {
+        die "--top-tracks requires --artist.\n" unless defined $args{artist};
+        my %supported = map { $_ => 1 } qw(artist top-tracks country name output ignore exclude-playlist exclude-owned-playlists);
+        my @unsupported = sort grep { !$supported{$_} } keys %args;
+        die "--top-tracks cannot be combined with: @unsupported.\n" if @unsupported;
+        $args{country_explicit} = $country_explicit;
+        return \%args;
+    }
+
+    if ( $command eq 'discover' ) {
+        %args = (
+            'count'            => 20,
+            'pages'            => 2,
+            'seed-limit'       => 12,
+            'mood'             => [],
+            'exclude-playlist' => [],
+            %args
+        );
+    }
 
     for my $flag (qw(pages count seed-limit max-per-artist bpm-min bpm-max seconds)) {
         next unless defined $args{$flag};
@@ -233,7 +255,7 @@ sub open_playlist($url) {
 }
 
 sub command( $name, $args ) {
-    if ( $name =~ /\A(?:discover|resolve|create|ignore)\z/ ) {
+    if ( $name =~ /\A(?:discover|resolve|create|ignore)\z/ || ( $name eq 'append' && $args->{'top-tracks'} ) ) {
         my ( $artists, $countries ) =
             ignore_policy( "$RealBin/ignore.json", $args->{'exclude-polish-artists'}, @{ $args->{ignore} // [] } );
         $args->{ignored_artists} = $artists;

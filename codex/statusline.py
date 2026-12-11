@@ -25,13 +25,8 @@ def render(state):
     model = thread.get("model", {})
     fields = []
 
-    styled = state.get("app", {}).get("cli_version") == "0.174.0"
-
     def add(color, value, number=None, suffix=""):
         if value:
-            if not styled:
-                fields.append(f"[{value}{number or ''}{suffix}]")
-                return
             children = [f"[{value}]"]
             if number is not None:
                 bracket_style = {"color": METRIC_BRACKET_COLOR}
@@ -68,8 +63,6 @@ def render(state):
         if (count := total.get(key)) is not None:
             add(METRIC_TEXT_COLOR, f"{label} ", f"{count:,}")
 
-    if not styled:
-        return " · ".join(fields)
     return {"type": "row", "props": {"gap": 2, "wrap": "wrap"}, "children": fields}
 
 

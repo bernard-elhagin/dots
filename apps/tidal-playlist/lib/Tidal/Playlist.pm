@@ -10,7 +10,7 @@ use Tidal::Client
     qw(api pages data_list load save digest legacy_digest state_dir escape query uuid progress http_status);
 use Tidal::Catalog
     qw(normalize identities track_rows album_seeds artist_match artist_seeds favorite_tracks favorite_artist_ids
-    playlist_id owned_playlists playlist_tracks search matches_features track_seed track_details);
+    playlist_id owned_playlists playlist_tracks search matches_features track_seed track_details artist_catalog_tracks);
 use Tidal::Covers         qw(cover_candidates);
 use Tidal::Genres         qw(genre_seeds);
 use Tidal::IgnoredArtists qw(ignored_track);
@@ -308,7 +308,61 @@ sub similar_candidates( $args, $seeds, $seen, $credit_lookup, $artist_exclusions
     return ( \%pool, \@unavailable );
 }
 
+sub select_top_tracks($args) {
+    my $country = $args->{country};
+    my $artist;
+    my @markets = $args->{country_explicit} ? ($country) : uniq( $country, qw(US DE FR AU) );
+    for my $market (@markets) {
+        $artist = eval { artist_match( $args->{artist}, $market ) };
+        if ($artist) {
+            $country = $market;
+            last;
+        }
+        die $@ unless $@ =~ /\A(?:No exact artist match|Artist .* is unavailable)/ || http_status($@) eq '404';
+        die $@ if $market eq $markets[-1];
+    }
+
+    my $ignored = $args->{ignored_artists} // {};
+    die "$artist->{name} is on your saved ignore list.\n"
+        if ignored_track( { artist => $artist->{name} }, $ignored );
+
+    my %seen = playlist_exclusions( { %$args, country => $country } );
+    my ( @selected, %credit_lookup );
+    for my $row (
+        sort { $b->{popularity} <=> $a->{popularity} || $a->{id} cmp $b->{id} }
+        artist_catalog_tracks( $artist->{id}, $country )
+        )
+    {
+        next unless $row->{available} && @{ $row->{artists} };
+        next unless artist_credit_status( $row, $ignored, $country, \%credit_lookup ) eq 'allowed';
+        my @keys = identities($row);
+        next if grep { $seen{$_} } @keys;
+        next if country_excluded( $row, $args->{country_filter}, $country, \%credit_lookup );
+        push @selected, $row;
+        $seen{$_} = 1 for @keys;
+        last if @selected == 5;
+    }
+    die "No eligible tracks found for $artist->{name} in the $country TIDAL catalog.\n" unless @selected;
+
+    return ( $artist, $country, \@selected );
+}
+
+sub top_tracks_plan($args) {
+    my ( $artist, $country, $selected ) = select_top_tracks($args);
+    my @entries = map { { requested => { artist => $_->{artist}, title => $_->{title} }, selected => $_ } } @$selected;
+    my $name = $args->{name} // "$artist->{name} - Top Tracks";
+    my $plan = new_plan( { %$args, country => $country }, $name, \@entries,
+        "Top tracks by $artist->{name}, ranked by TIDAL catalog popularity." );
+    $plan->{source_artist} = $artist;
+    $plan->{unavailable_seeds} = [];
+    my $path = save_new_plan( $args, $plan );
+
+    return { plan => $path, tracks => $selected, unavailable_seeds => [], created => JSON::PP::false };
+}
+
 sub discover($args) {
+    return top_tracks_plan($args) if $args->{'top-tracks'};
+
     my $country = $args->{country};
     my $ignored = $args->{ignored_artists} // {};
     my ( $source, $album, $artist, $track, $genre, $output_artist, @seeds );
@@ -481,11 +535,7 @@ sub discover($args) {
         $plan->{source_playlist} = $source;
     }
 
-    my $path = plan_path( $args, $args->{name} );
-
-    die "Output already exists. Choose another path.\n" if -e $path || -l $path;
-    save( $path, $plan );
-    archive_plan($plan);
+    my $path = save_new_plan( $args, $plan );
 
     return {
         plan              => $path,
@@ -493,6 +543,15 @@ sub discover($args) {
         unavailable_seeds => $unavailable,
         created           => JSON::PP::false
     };
+}
+
+sub save_new_plan( $args, $plan ) {
+    my $path = plan_path( $args, $plan->{name} );
+    die "Output already exists. Choose another path.\n" if -e $path || -l $path;
+    save( $path, $plan );
+    archive_plan($plan);
+
+    return $path;
 }
 
 sub checked_entries($plan) {
@@ -718,13 +777,25 @@ sub append($args) {
         die "Not an append operation record.\n" unless ( $operation->{kind} // '' ) eq 'append';
     } else {
         die "Specify source and destination, or --resume OPERATION.json.\n"
-            unless ( $args->{source} || $args->{track} ) && $args->{destination};
+            unless ( $args->{source} || $args->{track} || $args->{'top-tracks'} ) && $args->{destination};
 
-        my $track         = $args->{track};
-        my $source        = $track ? "track:$track->{id}" : playlist_id( $args->{source}, $country );
+        my $track = $args->{track};
+        my ( $source, @source_tracks );
+        if ( $args->{'top-tracks'} ) {
+            my ( $artist, $market, $selected ) = select_top_tracks($args);
+            $source = "artist-top-tracks:$artist->{id}";
+            $country = $market;
+            @source_tracks = @$selected;
+        } elsif ($track) {
+            $source = "track:$track->{id}";
+            @source_tracks = ($track);
+        } else {
+            $source = playlist_id( $args->{source}, $country );
+        }
+
         my $destination   = playlist_id( $args->{destination}, $country );
         my @before        = playlist_tracks( $destination, $country );
-        my @source_tracks = $track ? ($track) : playlist_tracks( $source, $country );
+        @source_tracks = playlist_tracks( $source, $country ) unless $track || $args->{'top-tracks'};
         my ( %seen, @additions );
         for my $row (@before) {
             $seen{$_} = 1 for identities($row);
@@ -739,7 +810,7 @@ sub append($args) {
         return { destination => $destination, append => \@additions, write => JSON::PP::false }
             unless $args->{yes};
 
-        return { playlist => $destination, appended => 0 } if $track && !@additions;
+        return { playlist => $destination, appended => 0 } if !@additions && ( $track || $args->{'top-tracks'} );
         $operation = {
             kind        => 'append',
             source      => $source,

@@ -68,13 +68,16 @@ case $subcommand in
     analyze-audio)
         specs+=( '--seconds=[Limit audio duration]:seconds:' '--track-id=[Link results to a TIDAL track]:track ID:'
             "$output" '1:audio file:_files' ) ;;
-    append) specs+=( "$yes" "$resume" '1:source playlist:' '2:destination playlist:' ) ;;
+    append)
+        specs+=( "$yes" "$resume" '--top-tracks=[Append the five most popular tracks by an artist]:artist name, ID or URL:'
+            '1:source playlist or top-tracks destination:' '2:destination playlist:' ) ;;
     append-current|remove-current) specs+=( "$yes" '--notify[Show a desktop notification]' '1:destination playlist:' ) ;;
     create) specs+=( "$yes" "$ignore" '--open[Open the playlist in running TIDAL Hi-Fi]' '1:plan file:_files -g "*.json"' ) ;;
     delete) specs+=( "$yes" "$resume" '1:playlist:' ) ;;
     discover)
         specs+=(
             '--artist=[Use an artist seed or filter recommendations by artist]:artist name, ID or URL:'
+            '--top-tracks[Plan the five most popular songs by the selected artist]'
             '--album=[Use tracks from one album as seeds]:album title, artist - title, ID or URL:'
             '--genre=[Use curated tracks from a genre as seeds]:genre:(hip-hop krautrock post-punk trip-hop)'
             '--track=[Use a single track as the seed]:track ID, URL or artist - title:'

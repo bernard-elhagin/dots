@@ -38,6 +38,61 @@ sub catalog_doc(@rows) {
     return { data => \@data, included => \@included };
 }
 
+subtest 'top tracks ranks the artist catalog and applies saved exclusions' => sub {
+    local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
+    local *Tidal::Playlist::artist_match = sub { return { id => '10', name => 'Main Artist' } };
+    local *Tidal::Catalog::pages = sub ( $path, $visit ) {
+        like( $path, qr{\A/artists/10/relationships/tracks\?}, 'uses the artist tracks endpoint' );
+        like( $path, qr/collapseBy=NONE/, 'ranks all editions before deduplicating' );
+
+        my $doc = catalog_doc( map { [ "$_", '10', "Track $_", "GBABC010000$_" ] } 1 .. 9 );
+        my @tracks = grep { $_->{type} eq 'tracks' } @{ $doc->{included} };
+        $_->{attributes}{popularity} = $_->{id} / 10 for @tracks;
+        $tracks[8]{attributes}{availability} = [];
+        $tracks[6]{attributes}{title} = 'Track 8';
+        push @{ $tracks[5]{relationships}{artists}{data} }, { id => '11', type => 'artists' };
+        push @{ $doc->{included} }, { id => '11', type => 'artists', attributes => { name => 'Ignored Act' } };
+        $_->{attributes}{name} = 'Main Artist' for grep { $_->{type} eq 'artists' && $_->{id} eq '10' } @{ $doc->{included} };
+        $visit->($doc);
+    };
+
+    my $args = {
+        artist => 'Main Artist', country => 'GB', 'top-tracks' => 1,
+        ignored_artists => { ignoredact => 'Ignored Act' },
+        country_filter  => sub ($row) { $row->{id} eq '5' },
+    };
+    my $result = discover($args);
+    is_deeply( [ map { $_->{id} } @{ $result->{tracks} } ], [qw(8 4 3 2 1)] );
+    my $plan = load( $result->{plan} );
+    is( $plan->{name}, 'Main Artist - Top Tracks' );
+    is_deeply( [ map { $_->{selected}{id} } @{ $plan->{entries} } ], [qw(8 4 3 2 1)], 'saved in ranking order' );
+
+    my @destination = ( { id => 'old', isrc => 'GBABC0100008' } );
+    local *Tidal::Playlist::playlist_id = sub ( $selector, $country ) {
+        is( $selector, 'Existing Playlist', 'only resolves the destination playlist' );
+        return 'dest';
+    };
+    local *Tidal::Playlist::playlist_tracks = sub ( $id, $country ) { return @destination };
+    my $posts = 0;
+    local *Tidal::Playlist::api = sub ( $method, $endpoint, $payload, %options ) {
+        ++$posts;
+        is( $method, 'POST' );
+        is( $endpoint, '/playlists/dest/relationships/items' );
+        is_deeply( [ map { $_->{id} } @{ $payload->{data} } ], [qw(4 3 2 1)], 'appends in order and skips an existing ISRC' );
+        push @destination, @{ $payload->{data} };
+        return { data => $payload->{data} };
+    };
+    $args->{destination} = 'Existing Playlist';
+    is_deeply( [ map { $_->{id} } @{ append($args)->{append} } ], [qw(4 3 2 1)], 'previews direct additions' );
+    is( $posts, 0, 'preview does not write' );
+    $args->{yes} = 1;
+    my $append_result = append($args);
+    is( $append_result->{appended}, 4 );
+    is( append( { resume => $append_result->{operation}, yes => 1 } )->{appended}, 4, 'completed append can be resumed' );
+    is( append($args)->{appended}, 0, 'repeating the request skips all five tracks' );
+    is( $posts, 1, 'only one playlist write' );
+};
+
 subtest 'saved country exclusion checks guest credits and permits ambiguous matches' => sub {
     local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
     my $ignore_path = "$ENV{XDG_STATE_HOME}/ignore.json";
