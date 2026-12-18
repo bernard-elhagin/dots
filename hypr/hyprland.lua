@@ -434,6 +434,12 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name = "steam-client-workspace",
+    match = { class = "^[Ss]team$" },
+    workspace = workspace.games .. " silent",
+})
+
+hl.window_rule({
     name  = "steam-games-fullscreen",
     match = { class = "^(steam_app_.*)$" },
 

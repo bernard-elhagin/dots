@@ -57,9 +57,11 @@ window on the target workspace. Each live window can be matched only once.
 When the snapshot and the live desktop each have a single matching window of
 that class, restore can reuse it even if both its title and workspace changed.
 Missing windows are launched sequentially and polled for up to 15 seconds.
-Steam gets up to 180 seconds and must match the saved window title, so startup
-and dialog windows do not end the wait early. Its launcher may hand off to an
-existing process; reused windows are also checked during this wait.
+Steam gets up to 180 seconds and must match the saved current or initial window
+title, so startup and dialog windows do not end the wait early. Its launcher
+may hand off to an existing process; reused windows are also checked during this
+wait. Hyprland's Steam client window rule assigns newly mapped Steam windows to
+workspace 3, including windows created after the restore has finished.
 Discord is reopened through its stable `discord` launcher rather than the
 versioned executable captured in the snapshot, so application updates do not
 invalidate older snapshots. Double Commander uses `~/bin/doublecmd-xcb`, the
@@ -71,7 +73,9 @@ Workspace focus at launch time is only a hint, not the placement mechanism.
 Floating position/size and fullscreen state are restored. Two-window dwindle
 workspaces also restore the split direction, window order and saved pixel size
 when monitor geometry is unchanged and exactly those two tiled windows are present.
-Restore checks that Hyprland applied each change before reporting success.
+The split is sized using Dwindle's split-ratio dispatcher, with a second
+adjustment if needed. Restore checks that Hyprland applied each change before
+reporting success.
 Single-master layouts
 also save the master and stack order, orientation and an approximate split ratio
 inferred from geometry. Master reconstruction requires all saved tiled windows,

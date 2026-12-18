@@ -240,7 +240,7 @@ def dispatch(name, parameter="", extra=""):
         raise RuntimeError(f"Unsupported Hyprland action: {name}")
 
     result = run_hyprctl("dispatch", code, required=False)
-    if result.returncode != 0:
+    if result.returncode != 0 or result.stdout.strip() != "ok":
         message = result.stderr.strip() or result.stdout.strip()
         print(f"hyprctl dispatch {name} {parameter}: {message or 'failed'}", file=sys.stderr)
         return False
@@ -369,12 +369,17 @@ def clients_now():
 
 def window_matches(saved, client):
     wanted_class = startup_options(saved).get("class", app_class(saved))
-    if app_class(client) != wanted_class:
+    actual_class = app_class(client)
+    if wanted_class.lower() == "steam":
+        if actual_class.lower() != "steam":
+            return False
+        # The main UI can change title after it opens. Match its original
+        # title too, without identifying the updater as the main window.
+        titles = {saved.get("title"), saved.get("initialTitle")} - {None, ""}
+        if titles:
+            return bool(titles.intersection((client.get("title"), client.get("initialTitle"))))
+    elif actual_class != wanted_class:
         return False
-    # Steam maps startup/dialog windows before its main UI, and may reuse an
-    # existing window after its launcher exits. Wait for the saved UI title.
-    if app_class(saved).lower() == "steam" and saved.get("title"):
-        return client.get("title") == saved["title"]
     return True
 
 
@@ -610,9 +615,24 @@ def restore_dwindle_pairs(state, restored):
             return abs(current_first["size"][axis] - first["size"][axis]) <= 2
 
         if not sized_pair(live):
-            width, height = first["size"]
-            if (not dispatch("resize", f"address:{address} {int(width)} {int(height)}")
-                    or wait_for_split(selector, wanted, sized_pair) is None):
+            # Dwindle stores a ratio on the parent node, not an absolute
+            # window size. Adjust that ratio using the actual tiled geometry.
+            for _ in range(2):
+                current_first, current_second = sorted(live, key=lambda c: c["at"][axis])
+                span = (current_second["at"][axis] + current_second["size"][axis]
+                        - current_first["at"][axis])
+                if span <= 0:
+                    break
+                delta = first["size"][axis] - current_first["size"][axis]
+                if not dispatch("layout", f"splitratio {2 * delta / span:.6f}"):
+                    break
+                live = wait_for_split(selector, wanted, sized_pair)
+                if live is not None:
+                    break
+                live = wait_for_split(selector, wanted, ordered_pair)
+                if live is None or sized_pair(live):
+                    break
+            if live is None or not sized_pair(live):
                 print(f"Could not restore dwindle split size on workspace {selector}", file=sys.stderr)
                 continue
         print(f"Restored two-window dwindle geometry on workspace {selector}")

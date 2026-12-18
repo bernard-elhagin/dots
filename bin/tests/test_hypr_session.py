@@ -57,7 +57,7 @@ class SessionTests(unittest.TestCase):
             mod.restore_dwindle_pairs(state, [(left, 'left'), (right, 'right')])
             dispatch.assert_any_call('layout', 'togglesplit')
             dispatch.assert_any_call('swap', 'address:right')
-            dispatch.assert_any_call('resize', 'address:left 1872 1000')
+            dispatch.assert_any_call('layout', 'splitratio 0.868526')
         # Extra tiled windows must prevent changing the split.
         with patch.object(mod, 'hypr_json', side_effect=responses.__getitem__), patch.object(mod, 'clients_now', return_value=live + [window('extra', ws=2)]), patch.object(mod, 'dispatch') as dispatch:
             mod.restore_dwindle_pairs(state, [(left, 'left'), (right, 'right')])
@@ -80,7 +80,8 @@ class SessionTests(unittest.TestCase):
         with patch.object(mod, 'hypr_json', side_effect=responses.__getitem__), patch.object(mod, 'clients_now', return_value=live), patch.object(mod, 'dispatch', return_value=True) as dispatch, patch.object(mod.time, 'monotonic', side_effect=[0, 0, 2]), patch('sys.stderr') as errors:
             mod.restore_dwindle_pairs(state, [(left, 'left'), (right, 'right')])
             dispatch.assert_any_call('swap', 'address:right')
-            self.assertNotIn('resize', [call.args[0] for call in dispatch.call_args_list])
+            self.assertFalse(any(call.args[0] == 'layout' and call.args[1].startswith('splitratio')
+                                 for call in dispatch.call_args_list))
             errors.write.assert_any_call('Could not restore dwindle window order on workspace 2')
 
     def test_startup_command_and_directory_used_for_launch(self):
@@ -179,6 +180,15 @@ class SessionTests(unittest.TestCase):
         with patch.object(mod, 'clients_now', side_effect=[[startup], [startup], [opened]]), patch.object(mod, 'hypr_json', return_value=[]), patch.object(mod, 'dispatch', return_value=True), patch.object(mod.subprocess, 'Popen'), patch.object(mod.time, 'sleep'):
             self.assertEqual(mod.restore_window(saved, set()), 'reused')
 
+    def test_steam_matches_main_window_after_its_title_changes(self):
+        saved = dict(window('old', title='Steam', ws=3), initialClass='steam')
+        main = dict(window('main', title='Library', ws=5),
+                    initialClass='Steam', initialTitle='Steam')
+        splash = dict(window('splash', title='Updating Steam', ws=5),
+                      initialClass='steam', initialTitle='Updating Steam')
+        self.assertTrue(mod.window_matches(saved, main))
+        self.assertFalse(mod.window_matches(saved, splash))
+
     def test_steam_helper_snapshot_launches_main_client(self):
         saved = window('old')
         saved.update(initialClass='steam', argv=['./steamwebhelper', '-steampid=3567'])
@@ -275,6 +285,11 @@ class SessionTests(unittest.TestCase):
             self.assertTrue(mod.dispatch('movetoworkspace', 'address:0xabc', 'name:work'))
         self.assertEqual(run.call_args.args, ('dispatch',
             'hl.dsp.window.move({ window = "address:0xabc", workspace = "name:work", follow = false })'))
+
+    def test_dispatch_rejects_error_response_even_with_zero_exit_status(self):
+        result = types.SimpleNamespace(returncode=0, stdout='invalid dispatcher', stderr='')
+        with patch.object(mod, 'run_hyprctl', return_value=result):
+            self.assertFalse(mod.dispatch('layout', 'splitratio 0.3'))
 
     def test_full_restore_reuses_each_window_once(self):
         saved = [window('old-a', title='first'), window('old-b', title='second')]
