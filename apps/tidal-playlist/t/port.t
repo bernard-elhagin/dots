@@ -9,9 +9,10 @@ use Time::HiRes           qw(time);
 use Tidal::Client         qw(save load legacy_digest state_dir uuid);
 use Tidal::Catalog        qw(album_seeds artist_match track_rows track_seed search);
 use Tidal::IgnoredArtists qw(ignore_policy);
-use Tidal::Playlist       qw(create append delete_playlist discover resolve);
+use Tidal::Playlist       qw(create append delete_playlist discover resolve remove_from_source);
 use Tidal::Audio          ();
 use Tidal::ArtistCountries qw(artist_country_filter);
+use Tidal::MusicBrainz    qw(recording_genres);
 
 local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );
 no warnings 'redefine';
@@ -37,6 +38,69 @@ sub catalog_doc(@rows) {
 
     return { data => \@data, included => \@included };
 }
+
+subtest 'recording genres use a unique ISRC match and bounded requests' => sub {
+    my $mbid = '01234567-89ab-cdef-0123-456789abcdef';
+    my @recordings = ( { id => $mbid } );
+    my $calls = 0;
+    local *Tidal::MusicBrainz::request = sub ( $resource, $params, $attempts, $timeout ) {
+        ++$calls;
+        is( $attempts, 1, 'does not retry the interactive query' );
+        is( $timeout, 3, 'short request timeout' );
+        return { recordings => \@recordings } if $resource eq 'isrc/GBABC0100001';
+        is( $resource, "recording/$mbid" );
+        is_deeply( $params, { inc => 'genres' } );
+        return { genres => [ { name => 'trip hop', count => 5 }, { name => 'downtempo', count => 8 },
+                              { name => 'rock', count => 0 } ] };
+    };
+    is_deeply( recording_genres('GBABC0100001'), [ 'downtempo', 'trip hop' ] );
+    is( $calls, 2 );
+    push @recordings, { id => 'other' };
+    is_deeply( recording_genres('GBABC0100001'), [], 'ambiguous recordings are not assigned a genre' );
+    is( $calls, 3 );
+    is_deeply( recording_genres(''), [] );
+    is( $calls, 3, 'no lookup without a valid ISRC' );
+};
+
+subtest 'remove current track from the playing source' => sub {
+    my $id = '01234567-89ab-cdef-0123-456789abcdef';
+    my $playback = {
+        status => 'playing', url => 'https://tidal.com/browse/track/123',
+        playingFrom => 'My Playlist', album => 'My Album',
+    };
+    my @owned = ( { id => $id, name => 'My Playlist' } );
+    my @items = ( { type => 'tracks', id => '123', meta => { itemId => 'entry-123' } } );
+    my $writes = 0;
+    local *Tidal::Playlist::track_seed = sub { return { id => '123', title => 'Song', artist => 'Artist' } };
+    local *Tidal::Playlist::owned_playlists = sub { return @owned };
+    local *Tidal::Playlist::pages = sub ( $path, $visit ) {
+        like( $path, qr{\A/playlists/$id/relationships/items\?}, 'uses matched owned playlist ID' );
+        $visit->( { data => \@items } );
+    };
+    local *Tidal::Playlist::api = sub ( $method, $path, $payload, %options ) {
+        ++$writes;
+        is( $method, 'DELETE' );
+        is( $path, "/playlists/$id/relationships/items" );
+        is_deeply( $payload->{data}, \@items, 'removes only the identified track entry' );
+    };
+    my $preview = remove_from_source( { country => 'GB' }, $playback );
+    is( $preview->{source_name}, 'My Playlist' );
+    ok( $preview->{present} && !$preview->{removed}, 'preview only' );
+    is( $writes, 0 );
+    my $result = remove_from_source( { country => 'GB', yes => 1 }, $playback );
+    ok( $result->{removed}, 'removes a matching item' );
+
+    @items = ();
+    ok( !remove_from_source( { country => 'GB', yes => 1 }, $playback )->{removed}, 'absent item is not deleted' );
+    push @owned, { id => 'different', name => 'My Playlist' };
+    eval { remove_from_source( { country => 'GB', yes => 1 }, $playback ) };
+    like( $@, qr/unique owned playlist/, 'ambiguous source is rejected' );
+    eval { remove_from_source( { country => 'GB', yes => 1 }, { %$playback, playingFrom => 'My Album' } ) };
+    like( $@, qr/same name as the album/, 'album source is rejected' );
+    eval { remove_from_source( { country => 'GB', yes => 1 }, { %$playback, status => 'paused' } ) };
+    like( $@, qr/No track is playing/, 'no playing track is rejected' );
+    is( $writes, 1, 'no additional writes' );
+};
 
 subtest 'top tracks ranks the artist catalog and applies saved exclusions' => sub {
     local $ENV{XDG_STATE_HOME} = tempdir( CLEANUP => 1 );

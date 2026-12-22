@@ -320,8 +320,9 @@ end
 
 hl.bind(mainMod .. " + Tab ", hl.dsp.focus({ workspace = "previous" }))
 
+hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("~/bin/steam_launcher.sh"), { description = "Open the Steam game launcher" })
+
 -- Example special workspace (scratchpad)
-hl.bind(mainMod .. " + S", hl.dsp.exec_cmd("~/bin/steam_launcher.sh"), { description = "Open the Steam game launcher" })
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 
 hl.bind(mainMod .. " + SHIFT + O", hl.dsp.exec_cmd("systemctl suspend"), { description = "Suspend the desktop" })
@@ -351,13 +352,14 @@ hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%+"
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -e4 -n2 set 5%-"),                  { locked = true, repeating = true })
 
 -- Requires playerctl
-hl.bind(mainMod .. " + right", hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any next"),       { locked = true })
-hl.bind(mainMod .. " + left",  hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any previous"),   { locked = true })
-hl.bind(mainMod .. " + SHIFT + right", hl.dsp.exec_cmd("playerctl --player=tidal-hifi position 5+"),
+local tidalPlayers = "com.mastermindzh.tidal-hifi,tidal-hifi"
+hl.bind(mainMod .. " + right", hl.dsp.exec_cmd("playerctl --player=" .. tidalPlayers .. ",%any next"),       { locked = true })
+hl.bind(mainMod .. " + left",  hl.dsp.exec_cmd("playerctl --player=" .. tidalPlayers .. ",%any previous"),   { locked = true })
+hl.bind(mainMod .. " + SHIFT + right", hl.dsp.exec_cmd("playerctl --player=" .. tidalPlayers .. " position 5+"),
     { locked = true, description = "TIDAL: seek forward 5 seconds" })
-hl.bind(mainMod .. " + SHIFT + left", hl.dsp.exec_cmd("playerctl --player=tidal-hifi position 5-"),
+hl.bind(mainMod .. " + SHIFT + left", hl.dsp.exec_cmd("playerctl --player=" .. tidalPlayers .. " position 5-"),
     { locked = true, description = "TIDAL: seek backward 5 seconds" })
-hl.bind(mainMod .. " + space", hl.dsp.exec_cmd("playerctl --player=tidal-hifi,%any play-pause"), { locked = true, description = "Play or pause media" })
+hl.bind(mainMod .. " + space", hl.dsp.exec_cmd("playerctl --player=" .. tidalPlayers .. ",%any play-pause"), { locked = true, description = "Play or pause media" })
 hl.bind(mainMod .. " + SHIFT + T",
     hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current ugotocooked --yes --notify]]), { description = "TIDAL: add current track to ugotocooked" })
 hl.bind(mainMod .. " + SHIFT + I",
@@ -366,6 +368,10 @@ hl.bind(mainMod .. " + CTRL + SHIFT + T",
     hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" remove-current ugotocooked --yes --notify]]), { description = "TIDAL: remove current track from ugotocooked" })
 hl.bind(mainMod .. " + CTRL + SHIFT + I",
     hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" remove-current INCOMING --yes --notify]]), { description = "TIDAL: remove current track from INCOMING" })
+hl.bind(mainMod .. " + SHIFT + Delete",
+    hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" remove-current --yes --notify]]), { description = "TIDAL: remove current track from its source playlist" })
+hl.bind(mainMod .. " + SHIFT + M",
+    hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" features-current --notify]]), { description = "TIDAL: show current track metadata" })
 
 
 --------------------------------

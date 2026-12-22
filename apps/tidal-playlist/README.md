@@ -118,6 +118,14 @@ containing videos are rejected by track-management commands.
 Use `--yes --notify` to remove it and display the track title and artist. In Hyprland,
 Super+Ctrl+Shift+T removes from ugotocooked and Super+Ctrl+Shift+I removes from INCOMING.
 
+Omit the playlist argument to remove the track from its playing source.
+Super+Shift+Delete runs `tidal-playlist remove-current --yes --notify`.
+This uses TIDAL Hi-Fi's local API at `127.0.0.1:47836` for the track URL and source name.
+The source must match exactly one owned playlist by name and differ from the
+track's album name. TIDAL Hi-Fi supplies the source name without a playlist ID,
+so same-name sources can be ambiguous. The command removes only a matching
+track entry and previews the operation if `--yes` is omitted.
+
 `append-current` reads the playing track URL from TIDAL Hi-Fi using `playerctl`
 and applies the same duplicate checks. It previews by default. Use `--yes`
 to append, and `--notify` to show the outcome with the track title and artist.
@@ -297,6 +305,7 @@ or if a name rule is active and the track's full artist credits cannot be verifi
 ./bin/tidal-playlist discover Cooked --name 'New grooves' --exclude-favorites --bpm-min 100 --bpm-max 125
 ./bin/tidal-playlist features 16025705
 ./bin/tidal-playlist features Cooked --playlist
+./bin/tidal-playlist features-current --notify
 ```
 
 `favorites` reads all pages of your favorite tracks, preserving unavailable
@@ -310,6 +319,12 @@ not measurements made by this tool. Missing, invalid, and UNKNOWN values stay
 unknown. A live check found all four missing on one catalog track; do not assume
 catalog-wide coverage. Arbitrary mood tags are matched case-insensitively;
 there is no synonym translation or inference of emotions from the title.
+
+`features-current` reads the current track from TIDAL Hi-Fi's local API and
+retrieves its catalog audio features. It also checks MusicBrainz for recording
+genres when the track's ISRC identifies a single recording. Missing or
+unavailable genre data is shown as such. Super+Shift+M displays the metadata
+as a desktop notification, including when the track is paused.
 
 ### Actual local audio analysis
 

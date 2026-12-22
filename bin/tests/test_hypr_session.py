@@ -59,7 +59,7 @@ class SessionTests(unittest.TestCase):
             dispatch.assert_any_call('swap', 'address:right')
             dispatch.assert_any_call('layout', 'splitratio 0.868526')
         # Extra tiled windows must prevent changing the split.
-        with patch.object(mod, 'hypr_json', side_effect=responses.__getitem__), patch.object(mod, 'clients_now', return_value=live + [window('extra', ws=2)]), patch.object(mod, 'dispatch') as dispatch:
+        with patch.object(mod, 'hypr_json', side_effect=responses.__getitem__), patch.object(mod, 'clients_now', return_value=live + [window('extra', ws=2)]), patch.object(mod, 'dispatch') as dispatch, patch.object(mod.time, 'monotonic', side_effect=[0, 10]):
             mod.restore_dwindle_pairs(state, [(left, 'left'), (right, 'right')])
             dispatch.assert_not_called()
         # Exact saved pixel geometry is unsafe after a display change.
@@ -83,6 +83,38 @@ class SessionTests(unittest.TestCase):
             self.assertFalse(any(call.args[0] == 'layout' and call.args[1].startswith('splitratio')
                                  for call in dispatch.call_args_list))
             errors.write.assert_any_call('Could not restore dwindle window order on workspace 2')
+
+    def test_dwindle_waits_for_the_complete_window_set(self):
+        left = window('left', ws=2, x=2564)
+        right = window('right', ws=2, x=3844)
+        with patch.object(mod, 'clients_now', side_effect=[[left], [left, right, window('startup', ws=2)], [left, right]]), patch.object(mod.time, 'sleep'):
+            self.assertEqual(mod.wait_for_split('2', {'left', 'right'}, lambda pair: True), [left, right])
+
+    def test_dwindle_recovers_a_replaced_or_misplaced_main_window(self):
+        left = dict(window('old-left', ws=2), initialClass='discord')
+        right = dict(window('old-right', ws=2), initialClass='org.mozilla.Thunderbird')
+        actual_left = dict(window('live-left', ws=3), initialClass='discord')
+        actual_right = dict(window('live-right', ws=2), initialClass='org.mozilla.Thunderbird')
+        restored = [(left, 'startup-window'), (right, 'live-right')]
+        with patch.object(mod, 'clients_now', return_value=[actual_left, actual_right]), patch.object(mod, 'dispatch', return_value=True) as dispatch:
+            recovered = mod.recover_dwindle_members(dict(windows=[left, right]), [left, right], restored, '2')
+            self.assertEqual(recovered, {'old-left': 'live-left', 'old-right': 'live-right'})
+            dispatch.assert_any_call('movetoworkspace', 'address:live-left', '2')
+            self.assertEqual(restored, [(left, 'live-left'), (right, 'live-right')])
+
+    def test_later_launch_failure_does_not_skip_dwindle_restoration(self):
+        left = dict(window('old-left', ws=2), initialClass='discord')
+        right = dict(window('old-right', ws=2), initialClass='org.mozilla.Thunderbird')
+        late = dict(window('old-late', ws=3), initialClass='steam')
+        state = dict(version=2, windows=[left, right, late], workspaces=[])
+        calls = []
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'session.json'
+            path.write_text(json.dumps(state))
+            with patch.object(mod, 'hypr_json', return_value=[]), patch.object(mod, 'restore_window', side_effect=['left', 'right', RuntimeError('failed')]), patch.object(mod, 'dispatch', side_effect=lambda *a: calls.append(a) or True), patch.object(mod, 'restore_master_layouts'), patch.object(mod, 'restore_dwindle_pairs', side_effect=lambda *a: calls.append(('dwindle',))):
+                mod.restore_session(path)
+        self.assertIn(('dwindle',), calls)
+        self.assertLess(calls.index(('fullscreenstate', 'address:right', '0')), calls.index(('dwindle',)))
 
     def test_startup_command_and_directory_used_for_launch(self):
         saved = window('old')

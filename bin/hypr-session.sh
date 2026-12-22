@@ -538,19 +538,63 @@ def split_axis(windows):
     return None
 
 
-def wait_for_split(selector, wanted, condition):
-    deadline = time.monotonic() + 1.0
+def wait_for_split(selector, wanted, condition, timeout=2.0):
+    deadline = time.monotonic() + timeout
     while True:
         pair = [c for c in clients_now() if c.get("mapped", True)
                 and workspace_selector(c.get("workspace") or {}) == selector
                 and not c.get("floating") and not c.get("fullscreen")]
-        if len(pair) != 2 or {c.get("address") for c in pair} != wanted:
-            return None
-        if condition(pair):
+        # A newly mapped window or a temporary startup dialog can change
+        # the tiled set while Hyprland is arranging the workspace.
+        if len(pair) == 2 and {c.get("address") for c in pair} == wanted and condition(pair):
             return pair
         if time.monotonic() >= deadline:
             return None
         time.sleep(0.05)
+
+
+def recover_dwindle_members(state, saved, restored, selector):
+    """Re-identify a late main window if its startup window disappeared."""
+    saved_addresses = {w.get("savedAddress") for w in saved}
+    previous = {w.get("savedAddress"): address for w, address in restored}
+    claimed = {address for w, address in restored if w.get("savedAddress") not in saved_addresses}
+    class_counts = Counter(startup_options(w).get("class", app_class(w)) for w in state["windows"])
+    current = [c for c in clients_now() if c.get("mapped", True) and not c.get("hidden", False)]
+    members = []
+    for window in saved:
+        kind = startup_options(window).get("class", app_class(window))
+        matches = [c for c in current if c.get("address") not in claimed and window_matches(window, c)]
+        original = [c for c in matches if c.get("address") == previous.get(window.get("savedAddress"))]
+        if original:
+            member = original[0]
+        elif class_counts[kind] == 1 and len(matches) == 1:
+            member = matches[0]
+        else:
+            return None
+        claimed.add(member["address"])
+        members.append((window, member))
+
+    def needs_placement(member):
+        return (workspace_selector(member.get("workspace") or {}) != selector
+                or member.get("floating") or member.get("fullscreen"))
+
+    if all(member["address"] == previous.get(window.get("savedAddress")) and not needs_placement(member)
+           for window, member in members):
+        return None  # The expected windows are present; another tile may be blocking the split.
+
+    recovered = []
+    for window, member in members:
+        if needs_placement(member):
+            try:
+                address = place_window(window, member, claimed)
+            except RuntimeError as exc:
+                print(f"Could not recover {app_class(window)}: {exc}", file=sys.stderr)
+                return None
+        else:
+            address = member["address"]
+        recovered.append((window, address))
+    restored[:] = [(w, a) for w, a in restored if w.get("savedAddress") not in saved_addresses] + recovered
+    return {window.get("savedAddress"): address for window, address in recovered}
 
 
 def restore_dwindle_pairs(state, restored):
@@ -569,11 +613,6 @@ def restore_dwindle_pairs(state, restored):
                  and not w.get("floating") and not w.get("fullscreen")]
         if len(saved) != 2 or any(not w.get("at") or not w.get("size") for w in saved):
             continue
-        wanted = {addresses.get(w.get("savedAddress")) for w in saved}
-        live = wait_for_split(selector, wanted, lambda pair: True) if None not in wanted else None
-        if live is None:
-            print(f"Skipping dwindle pair on {selector}: window set changed")
-            continue
         old_monitor = next((m for m in state.get("monitors", [])
                             if m.get("name") == workspace.get("monitor")), None)
         new_monitor = monitors.get(current.get("monitor"))
@@ -581,6 +620,18 @@ def restore_dwindle_pairs(state, restored):
             old_monitor.get(k) != new_monitor.get(k) for k in MONITOR_GEOMETRY
         ):
             print(f"Skipping dwindle pair on {selector}: monitor geometry changed")
+            continue
+        wanted = {addresses.get(w.get("savedAddress")) for w in saved}
+        live = (wait_for_split(selector, wanted, lambda pair: split_axis(pair) is not None, timeout=10)
+                if None not in wanted else None)
+        if live is None:
+            recovered = recover_dwindle_members(state, saved, restored, selector)
+            if recovered:
+                addresses.update(recovered)
+                wanted = set(recovered.values())
+                live = wait_for_split(selector, wanted, lambda pair: split_axis(pair) is not None, timeout=10)
+        if live is None:
+            print(f"Skipping dwindle pair on {selector}: window set changed")
             continue
         # Both leaves must form one horizontal or vertical split.
         axis = split_axis(saved)
@@ -611,8 +662,10 @@ def restore_dwindle_pairs(state, restored):
         def sized_pair(pair):
             if not ordered_pair(pair):
                 return False
-            current_first = min(pair, key=lambda c: c["at"][axis])
-            return abs(current_first["size"][axis] - first["size"][axis]) <= 2
+            current_first, current_second = sorted(pair, key=lambda c: c["at"][axis])
+            return all(abs(actual[field][axis] - target[field][axis]) <= 2
+                       for actual, target in ((current_first, first), (current_second, second))
+                       for field in ("at", "size"))
 
         if not sized_pair(live):
             # Dwindle stores a ratio on the parent node, not an absolute
@@ -748,13 +801,20 @@ def restore_session(path):
     restored = []
     for saved in windows:
         wanted_class = startup_options(saved).get("class", app_class(saved))
-        address = restore_window(saved, claimed, unique_class=class_counts[wanted_class] == 1)
+        try:
+            address = restore_window(saved, claimed, unique_class=class_counts[wanted_class] == 1)
+        except RuntimeError as exc:
+            # A failed later application must not prevent layout restoration
+            # for the windows that have already been placed.
+            print(f"Could not restore {wanted_class}: {exc}", file=sys.stderr)
+            continue
         if address:
             restored.append((saved, address))
     restore_master_layouts(state, restored)
-    restore_dwindle_pairs(state, restored)
     for saved, address in restored:
         dispatch("fullscreenstate", "address:" + address, str(int(saved.get("fullscreen", 0))))
+    # Apply tiled geometry after all workspace and fullscreen changes.
+    restore_dwindle_pairs(state, restored)
 
     active = state.get("activeWorkspace") or {}
     active_selector = workspace_selector(active)

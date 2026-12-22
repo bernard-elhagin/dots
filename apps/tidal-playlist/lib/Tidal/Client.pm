@@ -114,11 +114,11 @@ sub curl_option($value) {
     return qq{"$value"};
 }
 
-sub transport( $method, $url, $headers, $body ) {
+sub transport( $method, $url, $headers, $body, $timeout = 30 ) {
     my $dir = File::Temp->newdir();
 
     # Supply credentials on stdin, not in the process argument list. Never follow redirects.
-    open my $curl, '|-', 'curl', '-q', '--silent', '--max-time', '30',
+    open my $curl, '|-', 'curl', '-q', '--silent', '--max-time', "$timeout",
         '--proto', '=https', '--globoff', '--dump-header', "$dir/headers", '--output', "$dir/body", '--config', '-'
         or die "Cannot run curl: $!\n";
     local $SIG{PIPE} = 'IGNORE';

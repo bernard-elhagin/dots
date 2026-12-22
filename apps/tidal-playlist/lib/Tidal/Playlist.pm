@@ -15,7 +15,7 @@ use Tidal::Covers         qw(cover_candidates);
 use Tidal::Genres         qw(genre_seeds);
 use Tidal::IgnoredArtists qw(ignored_track);
 
-our @EXPORT_OK = qw(resolve discover create append remove_current delete_playlist import_plan);
+our @EXPORT_OK = qw(resolve discover create append remove_current remove_from_source delete_playlist import_plan);
 
 sub plan_path( $args, $name ) {
     return $args->{output} if defined $args->{output};
@@ -844,6 +844,29 @@ sub append($args) {
         appended  => scalar( @{ $operation->{tracks} } ),
         operation => $path
     };
+}
+
+sub remove_from_source( $args, $playback ) {
+    die "No track is playing in TIDAL Hi-Fi.\n"
+        unless ref($playback) eq 'HASH' && ( $playback->{status} // '' ) eq 'playing';
+
+    my $url = $playback->{url} // '';
+    die "TIDAL Hi-Fi did not supply a track URL.\n" unless !ref($url) && $url =~ m{\Ahttps?://}i;
+    $args->{current_track} = track_seed( $url, $args->{country}, 1 );
+
+    my $source = $playback->{playingFrom} // '';
+    die "TIDAL Hi-Fi did not identify a source playlist.\n" unless !ref($source) && $source =~ /\S/;
+    die "The playing source has the same name as the album. Specify a playlist explicitly.\n"
+        if fc($source) eq fc( $playback->{album} // '' );
+
+    my @matches = grep { $_->{name} eq $source } owned_playlists( $args->{country} );
+    die "Playing source '$source' does not identify a unique owned playlist.\n" unless @matches == 1;
+
+    $args->{destination} = $source;
+    my $result = remove_current( { %$args, destination => $matches[0]{id} } );
+    $result->{source_name} = $source;
+
+    return $result;
 }
 
 sub remove_current($args) {

@@ -12,7 +12,8 @@ use Tidal::Catalog
 use Tidal::IgnoredArtists qw(ignore_policy);
 use Tidal::ArtistCountries qw(artist_country_filter);
 use Tidal::Genres         qw(genre_names);
-use Tidal::Playlist       qw(resolve discover create append remove_current delete_playlist import_plan);
+use Tidal::MusicBrainz    qw(recording_genres);
+use Tidal::Playlist       qw(resolve discover create append remove_current remove_from_source delete_playlist import_plan);
 
 my %commands = (
     login   => [ 'Authorize through a local callback', [], 'client-id=s' ],
@@ -25,6 +26,7 @@ my %commands = (
     playlists => [ 'List your owned playlists',                              [] ],
     favorites => [ 'Read your favorite tracks',                              [] ],
     features  => [ 'Read BPM, key and mood data', ['target'], 'playlist' ],
+    'features-current' => [ 'Read metadata for the current TIDAL track', [], 'notify' ],
     'analyze-audio' => [
         'Estimate tempo, key and mood from a local audio file',
         ['file'], 'seconds=f', 'track-id=s', 'output=s'
@@ -34,7 +36,7 @@ my %commands = (
         'Append a playlist without duplicate recordings', [ 'source?', 'destination?' ],
         'resume=s', 'yes', 'top-tracks=s'
     ],
-    'remove-current' => [ 'Remove the playing track from a playlist', ['destination'], 'yes', 'notify' ],
+    'remove-current' => [ 'Remove the playing track from its source or a specified playlist', ['destination?'], 'yes', 'notify' ],
     'append-current' => [ 'Append the track playing in TIDAL Hi-Fi', ['destination'], 'yes', 'notify' ],
     delete   => [ 'Delete a playlist and save a local backup', ['playlist?'], 'resume=s', 'yes' ],
     discover => [
@@ -102,6 +104,8 @@ sub usage( $command = undef ) {
     }
 
     say '--open sends the finished playlist to a running TIDAL Hi-Fi Flatpak.' if $command eq 'create';
+    say 'Omit DESTINATION to use the playing source reported by the TIDAL Hi-Fi local API.'
+        if $command eq 'remove-current';
     say 'Repeat --ignore ARTIST to save multiple artists.' if grep { $_ eq 'ignore=s@' } @options;
 }
 
@@ -214,7 +218,7 @@ sub options( $command, @argv ) {
 }
 
 sub current_track($country) {
-    open my $player, '-|', 'playerctl', '--player=tidal-hifi', 'metadata', '--format', "{{status}}\t{{xesam:url}}"
+    open my $player, '-|', 'playerctl', '--player=com.mastermindzh.tidal-hifi,tidal-hifi', 'metadata', '--format', "{{status}}\t{{xesam:url}}"
         or die "Cannot run playerctl: $!\n";
     my $metadata = readline($player) // '';
     close($player) or die "TIDAL Hi-Fi is not available.\n";
@@ -226,12 +230,64 @@ sub current_track($country) {
     return track_seed( $url, $country, 1 );
 }
 
+sub current_playback() {
+    open my $curl, '-|', 'curl', '-q', '--silent', '--show-error', '--fail',
+        '--max-time', '3', '--noproxy', '*', 'http://127.0.0.1:47836/current'
+        or die "Cannot query the TIDAL Hi-Fi local API: $!\n";
+    local $/;
+    my $body = readline($curl) // '';
+    close($curl) or die "TIDAL Hi-Fi local playback API is unavailable.\n";
+
+    return eval { json()->decode($body) } // die "Invalid TIDAL Hi-Fi playback information.\n";
+}
+
 sub notify( $title, @lines ) {
     my $detail = join "\n", map { s/\R.*//sr } grep { length } @lines;
     $detail =~ s/&/&amp;/g;
     $detail =~ s/</&lt;/g;
     $detail =~ s/>/&gt;/g;
     system 'notify-send', '--app-name=TIDAL', '--', encode( 'UTF-8', $title ), encode( 'UTF-8', $detail );
+}
+
+sub current_features($country) {
+    my $playback = current_playback();
+    die "No current track in TIDAL Hi-Fi.\n"
+        unless ref($playback) eq 'HASH' && ( $playback->{status} // '' ) =~ /\A(?:playing|paused)\z/;
+    my $url = $playback->{url} // '';
+    die "TIDAL Hi-Fi did not supply a track URL.\n" unless !ref($url) && $url =~ m{\Ahttps?://}i;
+    my $track  = track_seed( $url, $country, 1 );
+    my $genres = eval { recording_genres( $track->{isrc} ) };
+
+    return {
+        track    => $track,
+        title    => $playback->{title}   || $track->{title},
+        artist   => $playback->{artists} || $track->{artist},
+        album    => $playback->{album},
+        duration => $playback->{duration},
+        quality  => $playback->{audioQuality}{badgeText} // $playback->{audioQuality}{quality},
+        genres   => $genres,
+        genre_source => 'MusicBrainz',
+    };
+}
+
+sub notify_features($result) {
+    my $features = $result->{track}{audio_features};
+    my $bpm   = defined $features->{bpm} ? sprintf( '%g', $features->{bpm} ) : 'Unknown';
+    my $key   = join ' ', grep { defined && length } $features->{key}, $features->{scale};
+    $key =~ s/Sharp/#/g;
+    my $mood  = join ', ', @{ $features->{moods} // [] };
+    my @genres = @{ $result->{genres} // [] };
+    splice @genres, 2 if @genres > 2;
+    my $genre = defined $result->{genres} ? join( ', ', @genres ) : 'Unavailable';
+
+    notify(
+        'TIDAL track metadata', "$result->{title} — $result->{artist}",
+        'Album: ' . ( $result->{album} || 'Unknown' ),
+        "BPM: $bpm | Key: " . ( $key || 'Unknown' ),
+        'Mood: ' . ( $mood || 'Unknown' ),
+        'Genre (MusicBrainz): ' . ( $genre || 'Unknown' ),
+        join( ' | ', grep { defined && length } $result->{duration}, $result->{quality} ),
+    );
 }
 
 sub open_playlist($url) {
@@ -279,8 +335,11 @@ sub command( $name, $args ) {
     return import_plan($args)                                  if $name eq 'import-plan';
     return [ owned_playlists( $args->{country} ) ]             if $name eq 'playlists';
     return { tracks => [ favorite_tracks() ] }                 if $name eq 'favorites';
+    return current_features( $args->{country} )                if $name eq 'features-current';
 
     if ( $name eq 'append-current' || $name eq 'remove-current' ) {
+        return remove_from_source( $args, current_playback() )
+            if $name eq 'remove-current' && !defined $args->{destination};
         $args->{current_track} = current_track( $args->{country} );
         return remove_current($args) if $name eq 'remove-current';
         return append( { %$args, track => $args->{current_track} } );
@@ -375,6 +434,7 @@ sub main(@argv) {
         $error =~ s/\s+\z//;
         my $action = $name eq 'remove-current' ? 'remove' : 'add';
         notify( "Could not $action TIDAL track", $track_label, $error ) if $args->{notify} && $args->{yes};
+        notify( 'Could not read TIDAL metadata', $error ) if $name eq 'features-current' && $args->{notify};
 
         if ($machine) {
             binmode STDERR, ':raw';
@@ -394,6 +454,8 @@ sub main(@argv) {
         }
         notify( $title, $track_label );
     }
+
+    notify_features($result) if $name eq 'features-current' && $args->{notify};
 
     if ( $args->{open} ) {
         my $open_error = open_playlist( $result->{playlist} );

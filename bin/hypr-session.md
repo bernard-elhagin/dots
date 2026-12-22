@@ -75,7 +75,11 @@ workspaces also restore the split direction, window order and saved pixel size
 when monitor geometry is unchanged and exactly those two tiled windows are present.
 The split is sized using Dwindle's split-ratio dispatcher, with a second
 adjustment if needed. Restore checks that Hyprland applied each change before
-reporting success.
+reporting success. Dwindle reconstruction runs after fullscreen changes and
+waits for the expected tiled window set to settle. If a startup window is
+replaced, a uniquely identified main window can be placed and matched again.
+A failure to launch or place another application does not prevent restoring
+the layouts of windows that were successfully placed.
 Single-master layouts
 also save the master and stack order, orientation and an approximate split ratio
 inferred from geometry. Master reconstruction requires all saved tiled windows,
