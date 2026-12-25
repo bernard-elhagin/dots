@@ -4,7 +4,7 @@ function M.setup()
     local group = vim.api.nvim_create_augroup("VimMirrorLsp", { clear = true })
     vim.api.nvim_create_autocmd("LspAttach", { group = group, callback = function(event)
         local client = vim.lsp.get_client_by_id(event.data.client_id)
-        if not client or (client.name ~= "jdtls" and client.name ~= "perlnavigator") then return end
+        if not client or not vim.tbl_contains({ "jdtls", "perlnavigator", "lua_ls" }, client.name) then return end
         local function map(mode, key, action, desc)
             vim.keymap.set(mode, key, action, { buffer = event.buf, silent = true, desc = desc })
         end

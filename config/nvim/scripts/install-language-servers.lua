@@ -1,7 +1,7 @@
 local function install()
     local data = vim.fn.stdpath("data")
     local missing = {}
-    for _, name in ipairs({ "jdtls", "perlnavigator" }) do
+    for _, name in ipairs({ "jdtls", "perlnavigator", "lua-language-server" }) do
         local available = vim.fn.executable(name) == 1
             or vim.fn.executable(data .. "/mason/bin/" .. name) == 1
         if name == "perlnavigator" then

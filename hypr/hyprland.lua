@@ -360,6 +360,9 @@ hl.bind(mainMod .. " + SHIFT + right", hl.dsp.exec_cmd("playerctl --player=" .. 
 hl.bind(mainMod .. " + SHIFT + left", hl.dsp.exec_cmd("playerctl --player=" .. tidalPlayers .. " position 5-"),
     { locked = true, description = "TIDAL: seek backward 5 seconds" })
 hl.bind(mainMod .. " + space", hl.dsp.exec_cmd("playerctl --player=" .. tidalPlayers .. ",%any play-pause"), { locked = true, description = "Play or pause media" })
+hl.bind(mainMod .. " + SHIFT + A",
+    hl.dsp.exec_cmd("curl -fsS -X POST http://127.0.0.1:47836/favorite/toggle"),
+    { description = "TIDAL: toggle current track favourite" })
 hl.bind(mainMod .. " + SHIFT + T",
     hl.dsp.exec_cmd([["$HOME/bin/tidal-playlist" append-current ugotocooked --yes --notify]]), { description = "TIDAL: add current track to ugotocooked" })
 hl.bind(mainMod .. " + SHIFT + I",

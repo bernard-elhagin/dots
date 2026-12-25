@@ -70,7 +70,7 @@ Enter/Ctrl-M may be indistinguishable, as in Vim.
 `packages.sh` (the default `all` or `core` profile) installs OpenJDK 25,
 Node.js/npm/pnpm and download prerequisites, then runs
 `bin/install_nvim_servers.sh`. This bootstraps Mason v2.3.1 when needed and
-installs JDTLS and PerlNavigator into Neovim's Mason data directory. It runs
+installs JDTLS, PerlNavigator and LuaLS into Neovim's Mason data directory. It runs
 headlessly without your init.lua, so it works before `install.sh`. Existing
 server executables are reused; repeated runs do not update them. Downloads need
 network access and failures return a nonzero exit status. The `desktop` profile
@@ -116,6 +116,14 @@ depends on the server. Completion triggers while typing, including Perl sigils.
 Project roots prefer `cpanfile`, `Makefile.PL`, `Build.PL`, `dist.ini`, or
 `META.json`, then a Git root other than home, then the file's directory.
 Optional Perl::Critic and perlimports integrations are disabled.
+
+## Lua language server
+
+Lua files automatically start LuaLS from PATH or Mason. The shared LSP mappings
+and completion described above apply to Lua too. Run `:checkhealth vim.lsp`
+to inspect the client. LuaLS uses the project's `.luarc.json` or `.luarc.jsonc`
+when present. For Neovim's own configuration it defaults to LuaJIT and includes
+Neovim's runtime definitions for the `vim` API.
 
 ## Validation
 
