@@ -74,6 +74,32 @@ unresolved does not prove that a track is absent from TIDAL.
 It creates UNLISTED playlists: unlisted is not private; people with the link
 can access them. No external playlist changes happen during `resolve`.
 
+## Sync favourite tracks
+
+`tidal-playlist sync-favorites` previews changes. Add `--yes` to create the unlisted
+`Favourites (Synced)` playlist on the first run and update it by ID thereafter.
+Anyone with the link can access it. Favourites are the source of truth.
+Existing tracks keep their order and new favourites are appended. Repeated IDs,
+unavailable tracks and saved artist exclusions are skipped. The limit is 1,000
+eligible tracks. Sync stops on an empty selection, an inaccessible destination,
+an unexpected manual addition or a first-run name collision.
+
+The local binding and recovery plan live in
+`${XDG_STATE_HOME:-~/.local/state}/tidal-playlist/favorites-sync.json`.
+Keep that file when migrating. Run the timer on one machine per account.
+After installing the dotfiles and logging in to TIDAL, run:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now tidal-favorites-sync.timer
+systemctl --user status tidal-favorites-sync.timer
+```
+
+The timer runs two minutes after user-manager startup and 15 minutes after
+each run finishes. Stop automatic updates with
+`systemctl --user disable --now tidal-favorites-sync.timer`.
+Inspect the latest run with `journalctl --user -u tidal-favorites-sync.service -n 15`.
+
 ## Read and manage playlists
 
 Use an exact owned playlist name, ID, or TIDAL playlist URL. Duplicate names

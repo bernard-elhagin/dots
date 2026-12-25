@@ -26,6 +26,7 @@ if (( CURRENT == 2 )); then
         'delete:Delete a playlist and save a local backup'
         'discover:Generate a discovery plan'
         'favorites:Read favorite tracks'
+        'sync-favorites:Mirror favourites into a dedicated playlist'
         'features:Read BPM, key and mood'
         'features-current:Read metadata for the current TIDAL track'
         'ignore:List or save ignored artists'
@@ -52,7 +53,7 @@ shift words
 specs=( '(-h --help)'{-h,--help}'[Show help]' )
 case $subcommand in
     analyze-audio|create|favorites|ignore|import-plan|login) ;;
-    append|append-current|remove-current|delete|discover|features|features-current|playlists|resolve|tracks)
+    append|append-current|remove-current|delete|discover|features|features-current|playlists|resolve|sync-favorites|tracks)
         specs+=( '--country=[Select catalog country]:country code:(GB UK US)' ) ;;
     *) return 1 ;;
 esac
@@ -74,6 +75,7 @@ case $subcommand in
             '1:source playlist or top-tracks destination:' '2:destination playlist:' ) ;;
     append-current) specs+=( "$yes" '--notify[Show a desktop notification]' '1:destination playlist:' ) ;;
     remove-current) specs+=( "$yes" '--notify[Show a desktop notification]' '1:optional destination playlist:' ) ;;
+    sync-favorites) specs+=( "$yes" ) ;;
     create) specs+=( "$yes" "$ignore" '--open[Open the playlist in running TIDAL Hi-Fi]' '1:plan file:_files -g "*.json"' ) ;;
     delete) specs+=( "$yes" "$resume" '1:playlist:' ) ;;
     discover)

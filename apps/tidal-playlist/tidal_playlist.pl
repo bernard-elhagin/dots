@@ -13,7 +13,7 @@ use Tidal::IgnoredArtists qw(ignore_policy);
 use Tidal::ArtistCountries qw(artist_country_filter);
 use Tidal::Genres         qw(genre_names);
 use Tidal::MusicBrainz    qw(recording_genres);
-use Tidal::Playlist       qw(resolve discover create append remove_current remove_from_source delete_playlist import_plan);
+use Tidal::Playlist       qw(resolve discover create sync_favorites append remove_current remove_from_source delete_playlist import_plan);
 
 my %commands = (
     login   => [ 'Authorize through a local callback', [], 'client-id=s' ],
@@ -24,6 +24,7 @@ my %commands = (
     create    => [ 'Create an unlisted playlist from a plan', ['plan'], 'yes', 'open', 'ignore=s@', 'exclude-owned-playlists' ],
     ignore    => [ 'List or save artist exclusions for generated playlists', [], 'ignore=s@', 'exclude-polish-artists!' ],
     playlists => [ 'List your owned playlists',                              [] ],
+    'sync-favorites' => [ 'Mirror favorite tracks into a dedicated unlisted playlist', [], 'yes' ],
     favorites => [ 'Read your favorite tracks',                              [] ],
     features  => [ 'Read BPM, key and mood data', ['target'], 'playlist' ],
     'features-current' => [ 'Read metadata for the current TIDAL track', [], 'notify' ],
@@ -311,7 +312,7 @@ sub open_playlist($url) {
 }
 
 sub command( $name, $args ) {
-    if ( $name =~ /\A(?:discover|resolve|create|ignore)\z/ || ( $name eq 'append' && $args->{'top-tracks'} ) ) {
+    if ( $name =~ /\A(?:discover|resolve|create|sync-favorites|ignore)\z/ || ( $name eq 'append' && $args->{'top-tracks'} ) ) {
         my ( $artists, $countries ) =
             ignore_policy( "$RealBin/ignore.json", $args->{'exclude-polish-artists'}, @{ $args->{ignore} // [] } );
         $args->{ignored_artists} = $artists;
@@ -327,6 +328,7 @@ sub command( $name, $args ) {
     }
 
     return login( $args->{'client-id'} // 'OJ1xYPEKAPDjLC7r' ) if $name eq 'login';
+    return sync_favorites($args)                               if $name eq 'sync-favorites';
     return resolve($args)                                      if $name eq 'resolve';
     return create($args)                                       if $name eq 'create';
     return append($args)                                       if $name eq 'append';

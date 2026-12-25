@@ -15,7 +15,7 @@ use Tidal::Covers         qw(cover_candidates);
 use Tidal::Genres         qw(genre_seeds);
 use Tidal::IgnoredArtists qw(ignored_track);
 
-our @EXPORT_OK = qw(resolve discover create append remove_current remove_from_source delete_playlist import_plan);
+our @EXPORT_OK = qw(resolve discover create sync_favorites append remove_current remove_from_source delete_playlist import_plan);
 
 sub plan_path( $args, $name ) {
     return $args->{output} if defined $args->{output};
@@ -657,6 +657,31 @@ sub add_batches( $id, $rows, $write, $path, $document, $expected = undef ) {
     }
 }
 
+sub create_destination( $write, $payload, $path, $plan ) {
+    unless ( $write->{playlist_id} ) {
+        my $result = api(
+            'POST',
+            '/playlists',
+            {
+                data => {
+                    type       => 'playlists',
+                    attributes => {
+                        name        => $payload->{name},
+                        description => $payload->{description},
+                        accessType  => 'UNLISTED',
+                    }
+                }
+            },
+            key      => write_key($write),
+            deadline => $write->{attempted_at} + 3500
+        );
+
+        die "TIDAL did not return a playlist ID.\n" unless $result->{data}{id};
+        $write->{playlist_id} = "$result->{data}{id}";
+        checkpoint( $path, $plan );
+    }
+}
+
 sub create($args) {
     my $path = $args->{plan};
     my $plan = load($path);
@@ -724,28 +749,7 @@ sub create($args) {
         guard_write( $write, $payload );
         checkpoint( $path, $plan );
 
-        unless ( $write->{playlist_id} ) {
-            my $result = api(
-                'POST',
-                '/playlists',
-                {
-                    data => {
-                        type       => 'playlists',
-                        attributes => {
-                            name        => $payload->{name},
-                            description => $payload->{description},
-                            accessType  => 'UNLISTED',
-                        }
-                    }
-                },
-                key      => write_key($write),
-                deadline => $write->{attempted_at} + 3500
-            );
-
-            die "TIDAL did not return a playlist ID.\n" unless $result->{data}{id};
-            $write->{playlist_id} = "$result->{data}{id}";
-            checkpoint( $path, $plan );
-        }
+        create_destination( $write, $payload, $path, $plan );
         progress("Playlist recovery plan: $path");
         add_batches( $write->{playlist_id}, \@rows, $write, $path, $plan );
         verify_order( $write->{playlist_id}, $payload->{ids}, $plan->{country} // 'GB' );
@@ -764,6 +768,129 @@ sub create($args) {
         tracks   => scalar(@rows),
         complete => JSON::PP::true
     };
+}
+
+# A collection can retain old IDs that are absent from the tracks endpoint.
+# Check only missing entries, so a catalogue outage cannot trigger removals.
+sub catalog_additions(@rows) {
+    my %found;
+    while (@rows) {
+        my @batch = splice @rows, 0, 20;
+        my $path = '/tracks?' . query( 'filter[id]' => join( ',', map { $_->{id} } @batch ) );
+        pages( $path, sub ($doc) {
+            die "Invalid track response.\n" unless ref($doc->{data}) eq 'ARRAY';
+            $found{ $_->{id} } = 1 for data_list($doc);
+        } );
+    }
+    return \%found;
+}
+
+sub sync_favorites($args) {
+    my $path    = state_dir() . '/favorites-sync.json';
+    my $state   = -f $path ? load($path) : {};
+    my $country = $args->{country};
+    my $name    = 'Favourites (Synced)';
+    my $id      = $state->{playlist_id} // ( $state->{write} // {} )->{playlist_id};
+    my @owned   = owned_playlists($country);
+    my @items;
+    if ($id) {
+        die "Managed playlist is no longer owned or accessible. Check the saved sync ID.\n"
+            unless grep { $_->{id} eq $id } @owned;
+        # Recover an interrupted first upload using its actual membership.
+        if ( $state->{write} ) {
+            $state = { playlist_id => $id, managed => [ map { $_->{selected}{id} } $state->{entries}->@* ] };
+        }
+        pages(
+            '/playlists/' . escape($id) . '/relationships/items?' . query( countryCode => $country ),
+            sub ($doc) {
+                die "Invalid playlist response.\n" unless ref($doc->{data}) eq 'ARRAY';
+                push @items, data_list($doc);
+            }
+        );
+    } elsif ( !$state->{write} && grep { fc( $_->{name} ) eq fc($name) } @owned ) {
+        die "An existing playlist already uses '$name'. Refusing to take it over.\n";
+    }
+
+    my ( %seen, %credits, @wanted );
+    my ( $unavailable, $excluded, $duplicates ) = ( 0, 0, 0 );
+    my @favorites = favorite_tracks();
+    for my $row (@favorites) {
+        die "Invalid favorite track ID.\n" unless ( $row->{id} // '' ) =~ /\A[0-9]+\z/;
+        if ( !$row->{available} ) { ++$unavailable; next }
+        if ( $seen{ $row->{id} }++ ) { ++$duplicates; next }
+        my $status = artist_credit_status( $row, $args->{ignored_artists}, $country, \%credits );
+        die "Cannot verify credits for favorite $row->{id}.\n" if $status eq 'unknown';
+        if ( $status eq 'ignored' || country_excluded( $row, $args->{country_filter}, $country, \%credits ) ) {
+            ++$excluded;
+            next;
+        }
+        push @wanted, $row;
+    }
+    my %existing = map { $_->{id} => 1 } @items;
+    my $found = catalog_additions( grep { !$existing{ $_->{id} } } @wanted );
+    my $before = scalar @wanted;
+    @wanted = grep { $existing{ $_->{id} } || $found->{ $_->{id} } } @wanted;
+    $unavailable += $before - @wanted;
+    die "Refusing to sync an empty selection. Check your favorites and exclusions.\n" unless @wanted;
+    die "Favorites exceed the 1000-track sync limit.\n" if @wanted > 1000;
+    my %wanted = map { $_->{id} => 1 } @wanted;
+    my $result = {
+        name => $name, favorites => scalar(@favorites), tracks => scalar(@wanted),
+        duplicates => $duplicates, unavailable => $unavailable, excluded => $excluded,
+        added => 0, removed => 0, verified => JSON::PP::false,
+    };
+
+    if (!$id) {
+        $result->{added} = scalar @wanted;
+        return $result unless $args->{yes};
+        $state = new_plan( $args, $name, [ map { { selected => $_ } } @wanted ],
+            'Automatically synced from TIDAL favourites. Edit your favourites to update this playlist.' )
+            unless $state->{write};
+        my $payload = { name => $name, description => $state->{description},
+            ids => [ map { "$_->{selected}{id}" } $state->{entries}->@* ] };
+        guard_write( $state->{write}, $payload );
+        save( $path, $state );
+        create_destination( $state->{write}, $payload, $path, $state );
+        $id = $state->{write}{playlist_id};
+        $state = { playlist_id => $id, managed => [] };
+    }
+    $result->{playlist} = "https://tidal.com/playlist/$id";
+    my $endpoint = '/playlists/' . escape($id) . '/relationships/items';
+    my %managed = map { $_ => 1 } $state->{managed}->@*;
+    my ( %present, @remove );
+    for my $item (@items) {
+        my $tid = $item->{id};
+        die "Unexpected manual addition in the synced playlist. Inspect it before retrying.\n"
+            unless $item->{type} eq 'tracks' && ( $managed{$tid} || $wanted{$tid} );
+        next if $wanted{$tid} && !$present{$tid}++;
+        die "Missing playlist entry ID.\n" unless length( $item->{meta}{itemId} // '' );
+        push @remove, $item;
+    }
+    my @add = grep { !$present{ $_->{id} } } @wanted;
+    $result->{added} = scalar @add;
+    $result->{removed} = scalar @remove;
+    return $result unless $args->{yes};
+
+    # Persist allowed IDs before writing. A retry reads the real playlist again.
+    save( $path, { playlist_id => $id, managed => [ uniq( $state->{managed}->@*, keys %wanted ) ] } ) if @add;
+    for my $item (@remove) {
+        api( 'DELETE', $endpoint, { data => [ {
+            type => 'tracks', id => "$item->{id}", meta => { itemId => $item->{meta}{itemId} }
+        } ] }, key => uuid() );
+    }
+    while (@add) {
+        my @batch = splice @add, 0, 50;
+        api( 'POST', $endpoint, { data => [ map { { type => 'tracks', id => "$_->{id}" } } @batch ] },
+            key => uuid() );
+    }
+    if ( $result->{added} || @remove ) {
+        my @actual = playlist_tracks( $id, $country );
+        die "Playlist membership did not match favorites after syncing.\n"
+            unless @actual == @wanted && !grep { !delete $wanted{ $_->{id} } } @actual;
+    }
+    save( $path, { playlist_id => $id, managed => [ map { $_->{id} } @wanted ] } );
+    $result->{verified} = JSON::PP::true;
+    return $result;
 }
 
 sub append($args) {

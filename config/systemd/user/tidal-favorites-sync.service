@@ -1,0 +1,7 @@
+[Unit]
+Description=Sync TIDAL favourites to the managed playlist
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/tidal-playlist sync-favorites --yes
+TimeoutStartSec=30min
